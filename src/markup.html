@@ -1,0 +1,71 @@
+<svg hidden aria-hidden="true">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h9a6 6 0 0 1 0 12h-3"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M6 12h.01M12 12h.01M18 12h.01" stroke-width="3"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+</svg>
+<div id="app">
+  <header id="topbar">
+    <button id="hideui" class="ib" aria-label="Hide interface (H)" title="Hide interface (H)"><svg><use href="#i-menu"/></svg></button>
+    <button id="pill" aria-label="Current material" title="Current material"><span class="sw"></span><span class="nm">Sand</span><svg><use href="#i-chev"/></svg></button>
+    <div id="brush" role="group" aria-label="Brush size">
+      <button id="bminus" class="ib" aria-label="Smaller brush ([)">&minus;</button>
+      <input id="slider" type="range" min="0" max="100" value="30" aria-label="Brush size">
+      <output id="bval" for="slider">4</output>
+      <button id="bplus" class="ib" aria-label="Larger brush (])">+</button>
+    </div>
+    <span class="grow"></span>
+    <button id="pause" class="ib" aria-label="Pause (Space)" title="Pause (Space)"><svg class="on-run"><use href="#i-pause"/></svg><svg class="on-pause"><use href="#i-play"/></svg></button>
+    <button id="undo" class="ib" aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)" disabled><svg><use href="#i-undo"/></svg></button>
+    <button id="clear" class="ib" aria-label="Clear canvas (C)" title="Clear (C)"><svg><use href="#i-trash"/></svg></button>
+    <button id="menubtn" class="ib" aria-label="More options" aria-haspopup="true" aria-expanded="false" title="More"><svg><use href="#i-more"/></svg></button>
+  </header>
+  <div id="host">
+    <canvas id="c"></canvas>
+    <canvas id="cursor"></canvas>
+  </div>
+  <div id="drawer">
+    <select id="catsel" aria-label="Material category"></select>
+    <nav id="tabs" aria-label="Material categories"></nav>
+    <div id="chips" role="listbox" aria-label="Materials"></div>
+    <button id="dtoggle" class="ib" aria-label="Expand palette" aria-expanded="false"><svg><use href="#i-chev"/></svg></button>
+  </div>
+</div>
+<button id="uibtn" class="ib" aria-label="Show interface (H)" hidden><svg><use href="#i-menu"/></svg></button>
+<div id="toast" role="status" aria-live="polite" hidden><span id="toastmsg"></span><button id="toastact" hidden></button></div>
+<div id="menu" role="menu" hidden>
+  <button role="menuitem" data-act="save">Save now</button>
+  <button role="menuitem" data-act="load">Load saved</button>
+  <button role="menuitem" data-act="fresh">Start fresh</button>
+  <button role="menuitemcheckbox" data-act="autosave" aria-checked="true"><span class="chk"></span>Autosave</button>
+  <div class="row" role="group" aria-label="Speed"><span>Speed</span><button data-act="speed" data-v="0.5">&frac12;&times;</button><button data-act="speed" data-v="1">1&times;</button><button data-act="speed" data-v="2">2&times;</button></div>
+  <button role="menuitem" data-act="refit">Refit grid to screen</button>
+  <button role="menuitem" data-act="png">Export PNG</button>
+  <button role="menuitem" data-act="help">Help &amp; shortcuts</button>
+  <div id="stats" class="dim"></div>
+</div>
+<div id="help" role="dialog" aria-modal="true" aria-labelledby="helptitle" hidden>
+  <div class="panel">
+    <div class="phead"><h2 id="helptitle">Sandbox</h2><button id="helpclose" class="ib" aria-label="Close help"><svg><use href="#i-close"/></svg></button></div>
+    <div class="pbody">
+      <p>Pick a material, then drag on the canvas. Two fingers can pour at once. Right-drag erases, Alt-click picks the material under the pointer.</p>
+      <h3>Shortcuts</h3>
+      <dl id="keys">
+        <dt>[ / ]</dt><dd>Brush smaller / larger (or scroll wheel)</dd>
+        <dt>Space</dt><dd>Pause / resume</dd>
+        <dt>C</dt><dd>Clear (undoable)</dd>
+        <dt>Ctrl+Z</dt><dd>Undo last stroke or clear</dd>
+        <dt>H</dt><dd>Hide / show interface</dd>
+        <dt>1–9</dt><dd>Quick-select materials</dd>
+        <dt>Esc</dt><dd>Close menus</dd>
+      </dl>
+      <h3>Materials</h3>
+      <dl id="matdesc"></dl>
+    </div>
+  </div>
+</div>
+<pre id="selftest" hidden></pre>

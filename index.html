@@ -1,0 +1,1880 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0b0d12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="Falling sand playground: sand, water, fire, lava, TNT and more. Works on desktop and touch.">
+<title>Sandbox</title>
+<style>
+:root {
+  --bg: #0b0d12; --bar: #14171f; --bar2: #1b1f2a; --line: #262b38; --fg: #e6e9f0; --dim: #8b93a7;
+  --accent: #ffb547; --r: 10px; --tap: 44px; --chip: 56px;
+  --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px);
+  color-scheme: dark; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; }
+body {
+  position: fixed; inset: 0; overflow: hidden; overscroll-behavior: none; background: var(--bg); color: var(--fg);
+  -webkit-touch-callout: none; user-select: none; -webkit-user-select: none;
+  font: 14px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, system-ui, sans-serif; }
+#app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; width: 100%; touch-action: manipulation; }
+button, select { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; touch-action: manipulation; border-radius: 8px; }
+button:disabled { opacity: .35; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ib { min-width: var(--tap); min-height: var(--tap); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.ib:hover:not(:disabled), #pill:hover, #tabs button:hover { background: var(--bar2); }
+body > svg { display: none; }
+svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+
+/* top bar */
+#topbar {
+  display: flex; align-items: center; gap: 2px; flex: none; background: var(--bar); border-bottom: 1px solid var(--line);
+  padding: var(--sat) calc(4px + var(--sar)) 0 calc(4px + var(--sal)); min-height: calc(var(--tap) + 4px + var(--sat)); }
+.grow { flex: 1; }
+#pill { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 0 8px 0 6px; max-width: 160px; }
+#pill .sw { width: 28px; height: 28px; border-radius: 6px; flex: none; box-shadow: 0 0 0 1px #0006 inset; }
+#pill .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#pill svg { width: 16px; height: 16px; opacity: .6; }
+#brush { display: flex; align-items: center; gap: 2px; }
+#slider { width: 140px; margin: 0 4px; accent-color: var(--accent); min-height: var(--tap); }
+#bval { min-width: 24px; text-align: center; color: var(--dim); font-variant-numeric: tabular-nums; }
+#pause .on-pause, #app.paused #pause .on-run { display: none; }
+#app.paused #pause .on-pause { display: block; }
+#app.paused #pause { color: var(--accent); }
+
+/* ---- canvas host (remaining height; nothing overlays it) */
+#host { flex: 1; position: relative; overflow: hidden; touch-action: none; background: var(--bg); min-height: 80px; }
+#host canvas { position: absolute; image-rendering: pixelated; }
+#cursor { pointer-events: none; }
+
+/* ---- drawer: mobile collapsed = one row [category][chips][handle]; expanded = grouped grid; desktop = tabs | chips */
+#drawer {
+  flex: none; display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "sel chips tog"; align-items: center;
+  background: var(--bar); border-top: 1px solid var(--line); padding: 0 var(--sar) var(--sab) var(--sal); max-height: 45vh; }
+#catsel { grid-area: sel; min-height: var(--tap); margin-left: 4px; background: var(--bar2); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 0 6px; font: inherit; max-width: 110px; }
+#tabs { grid-area: tabs; display: none; grid-template-columns: 1fr 1fr; gap: 2px; padding: 6px 4px; border-right: 1px solid var(--line); align-self: stretch; align-content: center; }
+#tabs button { min-height: 40px; padding: 0 12px; text-align: left; color: var(--dim); white-space: nowrap; }
+#tabs [aria-selected="true"] { color: var(--fg); background: var(--bar2); box-shadow: inset 3px 0 0 var(--accent); }
+#dtoggle { grid-area: tog; }
+#chips { grid-area: chips; display: flex; gap: 6px; padding: 4px 6px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; touch-action: pan-x; min-width: 0; }
+#chips h3 { display: none; }
+.chip {
+  flex: none; width: var(--chip); height: var(--chip); padding: 4px 2px 2px; border-radius: var(--r);
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 2px;
+  font-size: 10px; color: var(--dim); box-shadow: 0 0 0 1px var(--line) inset; background: var(--bar2); }
+.chip .sw { width: 100%; flex: 1; border-radius: 6px; box-shadow: 0 0 0 1px #0007 inset; }
+.chip .nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.2; }
+.chip[aria-selected="true"] { box-shadow: 0 0 0 2px var(--accent) inset; color: var(--fg); }
+.chip[hidden] { display: none; }
+#drawer.open { grid-template-areas: "sel . tog" "chips chips chips"; grid-template-rows: auto 1fr; }
+#drawer.open #dtoggle svg { transform: rotate(180deg); }
+#drawer.open #chips { flex-wrap: wrap; overflow-y: auto; overflow-x: hidden; touch-action: pan-y; align-content: flex-start; max-height: calc(45vh - var(--tap) - 8px); }
+#drawer.open #chips h3 { display: block; width: 100%; margin: 6px 2px 0; font-size: 11px; font-weight: 500; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; }
+#drawer.open #catsel { display: none; }
+#drawer.open::before { content: 'Materials'; grid-area: sel; padding-left: 12px; color: var(--dim); }
+
+/* hidden UI */
+#app.uihidden #topbar, #app.uihidden #drawer { display: none; }
+#uibtn { position: fixed; top: calc(4px + var(--sat)); left: calc(4px + var(--sal)); background: #14171fb0; z-index: 5; }
+#uibtn[hidden] { display: none; }
+
+/* toast */
+#toast {
+  position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); z-index: 20; max-width: min(92vw, 420px);
+  display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 14px; background: #e6e9f0; color: #0b0d12; border-radius: 12px;
+  box-shadow: 0 6px 24px #0008; animation: toastin .18s ease-out; }
+#toast[hidden] { display: none; }
+#toastact { min-height: 36px; padding: 0 12px; font-weight: 600; background: #0b0d1218; white-space: nowrap; }
+#toastact[hidden] { display: none; }
+@keyframes toastin { from { opacity: 0; transform: translate(-50%, 8px); } }
+
+/* menu */
+#menu {
+  position: fixed; top: calc(var(--tap) + 8px + var(--sat)); right: calc(6px + var(--sar)); z-index: 30; min-width: 230px;
+  display: flex; flex-direction: column; padding: 6px; background: var(--bar2); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px #000a; }
+#menu[hidden] { display: none; }
+#menu button { min-height: var(--tap); text-align: left; padding: 0 12px; display: flex; align-items: center; gap: 10px; }
+#menu button:hover { background: var(--bar); }
+#menu .chk { width: 18px; height: 18px; border-radius: 5px; border: 2px solid var(--dim); position: relative; }
+#menu [aria-checked="true"] .chk { border-color: var(--accent); background: var(--accent); }
+#menu .row { display: flex; align-items: center; gap: 4px; padding-left: 12px; color: var(--dim); }
+#menu .row span { flex: 1; }
+#menu .row button { min-width: var(--tap); padding: 0 8px; justify-content: center; }
+#menu [aria-pressed="true"] { color: var(--accent); background: var(--bar); }
+.dim { color: var(--dim); font-size: 12px; padding: 8px 12px 4px; }
+
+/* help */
+#help { position: fixed; inset: 0; z-index: 40; background: #0008; display: flex; align-items: center; justify-content: center; padding: 16px; }
+#help[hidden] { display: none; }
+.panel { width: min(560px, 100%); max-height: 100%; display: flex; flex-direction: column; background: var(--bar2); border: 1px solid var(--line); border-radius: 14px; }
+.phead { display: flex; align-items: center; justify-content: space-between; padding: 4px 4px 4px 16px; border-bottom: 1px solid var(--line); }
+.phead h2 { margin: 0; font-size: 16px; }
+.pbody { overflow-y: auto; padding: 4px 16px 16px; touch-action: pan-y; }
+.pbody h3 { font-size: 12px; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; margin: 16px 0 6px; }
+.pbody dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }
+.pbody dt { color: var(--accent); white-space: nowrap; display: flex; align-items: center; gap: 6px; align-self: start; }
+.pbody .sw { width: 12px; height: 12px; border-radius: 3px; }
+.pbody dd { margin: 0; color: var(--dim); }
+
+/* responsive */
+@media (max-width: 599px) { #slider { display: none; } }
+@media (min-width: 600px) { #bminus, #bplus { display: none; } }
+@media (max-width: 479px) { #pill .nm, #pill svg { display: none; } #pill { padding: 0 8px; } }
+@media (min-width: 900px) {
+  :root { --chip: 64px; }
+  #drawer, #drawer.open { grid-template-columns: auto 1fr; grid-template-areas: "tabs chips"; grid-template-rows: auto; max-height: none; }
+  #catsel, #dtoggle { display: none; }
+  #tabs { display: grid; }
+  #chips, #drawer.open #chips { flex-wrap: wrap; overflow-y: auto; overflow-x: hidden; max-height: calc(var(--chip) * 2 + 14px); align-content: flex-start; touch-action: pan-y; }
+  #chips h3 { display: none !important; }
+    .chip { font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) { #toast { animation: none; } }
+</style>
+</head>
+<body>
+<svg hidden aria-hidden="true">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h9a6 6 0 0 1 0 12h-3"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M6 12h.01M12 12h.01M18 12h.01" stroke-width="3"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+</svg>
+<div id="app">
+  <header id="topbar">
+    <button id="hideui" class="ib" aria-label="Hide interface (H)" title="Hide interface (H)"><svg><use href="#i-menu"/></svg></button>
+    <button id="pill" aria-label="Current material" title="Current material"><span class="sw"></span><span class="nm">Sand</span><svg><use href="#i-chev"/></svg></button>
+    <div id="brush" role="group" aria-label="Brush size">
+      <button id="bminus" class="ib" aria-label="Smaller brush ([)">&minus;</button>
+      <input id="slider" type="range" min="0" max="100" value="30" aria-label="Brush size">
+      <output id="bval" for="slider">4</output>
+      <button id="bplus" class="ib" aria-label="Larger brush (])">+</button>
+    </div>
+    <span class="grow"></span>
+    <button id="pause" class="ib" aria-label="Pause (Space)" title="Pause (Space)"><svg class="on-run"><use href="#i-pause"/></svg><svg class="on-pause"><use href="#i-play"/></svg></button>
+    <button id="undo" class="ib" aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)" disabled><svg><use href="#i-undo"/></svg></button>
+    <button id="clear" class="ib" aria-label="Clear canvas (C)" title="Clear (C)"><svg><use href="#i-trash"/></svg></button>
+    <button id="menubtn" class="ib" aria-label="More options" aria-haspopup="true" aria-expanded="false" title="More"><svg><use href="#i-more"/></svg></button>
+  </header>
+  <div id="host">
+    <canvas id="c"></canvas>
+    <canvas id="cursor"></canvas>
+  </div>
+  <div id="drawer">
+    <select id="catsel" aria-label="Material category"></select>
+    <nav id="tabs" aria-label="Material categories"></nav>
+    <div id="chips" role="listbox" aria-label="Materials"></div>
+    <button id="dtoggle" class="ib" aria-label="Expand palette" aria-expanded="false"><svg><use href="#i-chev"/></svg></button>
+  </div>
+</div>
+<button id="uibtn" class="ib" aria-label="Show interface (H)" hidden><svg><use href="#i-menu"/></svg></button>
+<div id="toast" role="status" aria-live="polite" hidden><span id="toastmsg"></span><button id="toastact" hidden></button></div>
+<div id="menu" role="menu" hidden>
+  <button role="menuitem" data-act="save">Save now</button>
+  <button role="menuitem" data-act="load">Load saved</button>
+  <button role="menuitem" data-act="fresh">Start fresh</button>
+  <button role="menuitemcheckbox" data-act="autosave" aria-checked="true"><span class="chk"></span>Autosave</button>
+  <div class="row" role="group" aria-label="Speed"><span>Speed</span><button data-act="speed" data-v="0.5">&frac12;&times;</button><button data-act="speed" data-v="1">1&times;</button><button data-act="speed" data-v="2">2&times;</button></div>
+  <button role="menuitem" data-act="refit">Refit grid to screen</button>
+  <button role="menuitem" data-act="png">Export PNG</button>
+  <button role="menuitem" data-act="help">Help &amp; shortcuts</button>
+  <div id="stats" class="dim"></div>
+</div>
+<div id="help" role="dialog" aria-modal="true" aria-labelledby="helptitle" hidden>
+  <div class="panel">
+    <div class="phead"><h2 id="helptitle">Sandbox</h2><button id="helpclose" class="ib" aria-label="Close help"><svg><use href="#i-close"/></svg></button></div>
+    <div class="pbody">
+      <p>Pick a material, then drag on the canvas. Two fingers can pour at once. Right-drag erases, Alt-click picks the material under the pointer.</p>
+      <h3>Shortcuts</h3>
+      <dl id="keys">
+        <dt>[ / ]</dt><dd>Brush smaller / larger (or scroll wheel)</dd>
+        <dt>Space</dt><dd>Pause / resume</dd>
+        <dt>C</dt><dd>Clear (undoable)</dd>
+        <dt>Ctrl+Z</dt><dd>Undo last stroke or clear</dd>
+        <dt>H</dt><dd>Hide / show interface</dd>
+        <dt>1–9</dt><dd>Quick-select materials</dd>
+        <dt>Esc</dt><dd>Close menus</dd>
+      </dl>
+      <h3>Materials</h3>
+      <dl id="matdesc"></dl>
+    </div>
+  </div>
+</div>
+<pre id="selftest" hidden></pre>
+<script>
+(() => {
+const S = {};
+window.S = S;
+// ---- 00_core.js
+S.core = (() => {
+  'use strict';
+  // ---- xorshift32 PRNG: fast, seedable (deterministic tests), no floats in the hot loop.
+  // The state and the result are kept as *signed* int32 on purpose: a uint32 above 2^30 does not fit a Smi, so
+  // storing or returning it makes V8 allocate a HeapNumber per call (~1 MB of garbage per 300 ticks). Callers
+  // only ever mask bits out of the result, which is sign-agnostic; rndInt() reinterprets as unsigned itself.
+  let seed = 0x9e3779b9 | 0;
+  function srand(s) { seed = (s | 0) || 1; }
+  /** Random int32 (all 32 bits are random; the sign bit is bit 31). */
+  function rnd() {
+    let x = seed;
+    x ^= x << 13;
+    x ^= x >>> 17;
+    x ^= x << 5;
+    seed = x | 0;
+    return x;
+  }
+  /** true with probability p255/256 (p255 in 0..255). chance(255) is ~99.6%, chance(0) never. */
+  function chance(p255) { return (rnd() & 255) < p255; }
+  /** integer in [0, n) for 0 < n < 65536: a 16-bit random scaled by n (a multiply-shift; no integer modulo). */
+  function rndInt(n) { return ((rnd() & 0xffff) * n) >>> 16; }
+
+  // ---- tiny pub/sub. Listeners live for the page, so there is no off(). Events (PLAN §11): material, brush,
+  // pause, speed, uihidden-toggle, layout, resize, toast, undo, undo-available, escape.
+  const bus = (() => {
+    const map = new Map();
+    return {
+      on(evt, fn) { (map.get(evt) || map.set(evt, []).get(evt)).push(fn); return fn; },
+      emit(evt, ...args) { const l = map.get(evt); if (l) for (let k = 0; k < l.length; k++) l[k](...args); },
+    };
+  })();
+
+  function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+  /** '#rgb' | '#rrggbb' -> [r,g,b] */
+  function hexToRgb(h) {
+    h = h.replace('#', '');
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    const n = parseInt(h, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  return { srand, rnd, chance, rndInt, bus, clamp, hexToRgb };
+})();
+
+// ---- 10_materials.js
+S.MAT = (() => {
+  'use strict';
+  // Behaviour kinds. Physics switches on KIND[type]; everything else is numbers from the tables below.
+  const K = { EMPTY: 0, POWDER: 1, LIQUID: 2, GAS: 3, SOLID: 4, FIRE: 5 };
+  const NMAT = 64;               // ids are 0..63; 63 is the WALL border
+  const WALL = 63;
+
+  // Every field has a default; entries list only what differs.
+  const DEFAULTS = {
+    name: 'Unused', valid: false, hidden: false, category: 'Solids', kind: K.SOLID,
+    colors: ['#f0f'],
+    density: 10,       // heavier sinks through lighter (powders/liquids). Gases/fire negative. Solids never swap.
+    spread: 0,         // liquids: max horizontal cells walked per tick (5 = water, 1 = lava)
+    slip: 0.6,         // powders: chance to slide diagonally when blocked
+    flammable: 0,      // 0..1 chance/tick to ignite when touching fire/heat/burning
+    burnTime: 0,       // ticks a burning cell lasts
+    burnsInto: 0,      // id after burning
+    burnsIntoAlt: 0,   // alternative product (e.g. wood -> ash) ...
+    burnsIntoAltP: 0,  // ... with this probability (0..1)
+    heat: 0,           // 1 = ignites neighbours like fire (FIRE, LAVA)
+    hardness: 0.5,     // 0..1 blast resistance. 1 = indestructible
+    explosive: 0,      // > 0: blast radius when detonated
+    life0: 0,          // initial life counter (fire lifetime, gas TTL); randomised +0..50% in world.set
+    fill: 1,           // brush fill probability 0..1
+    paintOver: false,  // brush replaces non-empty cells (eraser)
+    tool: '',          // non-painting tools: 'pick' (eyedropper). Never stored in the grid.
+    desc: '',          // one-line tooltip
+  };
+
+  // ---- Roster. Ids are sparse by category so new materials slot in without renumbering.
+  const P = 'Powders', L = 'Liquids', SO = 'Solids', EX = 'Explosives', G = 'Gases', T = 'Tools';
+  const RAW = {
+    0:  { name: 'Empty', kind: K.EMPTY, density: 0, hardness: 0, colors: ['#0b0d12'], hidden: true },
+    // Powders
+    1:  { name: 'Sand', category: P, kind: K.POWDER, colors: ['#e0c080', '#d9b56f', '#e8cc90', '#cfa860'], density: 20, slip: 0.7, hardness: 0.3, fill: 0.5, desc: 'Falls and piles. Lava turns it to glass.' },
+    2:  { name: 'Salt', category: P, kind: K.POWDER, colors: ['#f0f0f0', '#e4e4e8', '#f8f8fa'], density: 18, slip: 0.6, hardness: 0.2, fill: 0.5, desc: 'Dissolves slowly in water.' },
+    3:  { name: 'Dirt', category: P, kind: K.POWDER, colors: ['#6b4a2b', '#5c3f22', '#7a5533'], density: 22, slip: 0.3, hardness: 0.3, fill: 0.5, desc: 'Heavy soil that piles steeply.' },
+    4:  { name: 'Gunpowder', category: EX, kind: K.POWDER, colors: ['#2e2e33', '#3a3a40', '#26262a'], density: 16, slip: 0.6, flammable: 0.6, explosive: 4, hardness: 0.1, fill: 0.5, desc: 'Flashes and pops when lit. Chain reacts.' },
+    5:  { name: 'Ash', category: P, kind: K.POWDER, colors: ['#8a8a8a', '#9a9a9a', '#767676'], density: 6, slip: 0.9, hardness: 0.05, fill: 0.5, desc: 'Light residue of burnt wood and plants.' },
+    6:  { name: 'Snow', category: P, kind: K.POWDER, colors: ['#f4f8ff', '#e8f0fb', '#ffffff'], density: 8, slip: 0.2, hardness: 0.1, fill: 0.5, desc: 'Melts near heat.' },
+    // Liquids
+    10: { name: 'Water', category: L, kind: K.LIQUID, colors: ['#2f6fd8', '#3579e6', '#2a63c4'], density: 10, spread: 5, hardness: 0, fill: 0.5, desc: 'Flows, puts out fire, cools lava to stone.' },
+    11: { name: 'Oil', category: L, kind: K.LIQUID, colors: ['#3b2f22', '#463726', '#2f251a'], density: 8, spread: 3, flammable: 0.4, burnTime: 120, burnsInto: 40, hardness: 0, fill: 0.5, desc: 'Floats on water. Very flammable.' },
+    12: { name: 'Lava', category: L, kind: K.LIQUID, colors: ['#ff5a1a', '#ff7a20', '#e8420c', '#ffa030'], density: 30, spread: 1, heat: 1, hardness: 0.9, fill: 0.5, desc: 'Ignites everything it touches. Water hardens it.' },
+    13: { name: 'Acid', category: L, kind: K.LIQUID, colors: ['#8cff3a', '#7de830', '#a0ff55'], density: 12, spread: 4, hardness: 0.1, fill: 0.5, desc: 'Dissolves most things. Glass and steel resist it.' },
+    14: { name: 'Napalm', category: L, kind: K.LIQUID, colors: ['#d8842a', '#e39338', '#c97620'], density: 9, spread: 1, flammable: 0.9, burnTime: 600, burnsInto: 40, hardness: 0, fill: 0.5, desc: 'Sticky, burns long and hot.' },
+    // Solids
+    20: { name: 'Stone', category: SO, colors: ['#7d7f86', '#71737a', '#888a92'], hardness: 0.7, desc: 'Sturdy. Only big blasts break it.' },
+    21: { name: 'Steel', category: SO, colors: ['#b8bcc6', '#aab0bb', '#c6cad3'], hardness: 1, desc: 'Indestructible. Shields from blasts.' },
+    22: { name: 'Wood', category: SO, colors: ['#8b5a2b', '#7f5024', '#96633a', '#835429'], flammable: 0.08, burnTime: 400, burnsInto: 0, burnsIntoAlt: 5, burnsIntoAltP: 0.3, hardness: 0.4, desc: 'Burns slowly, leaves ash.' },
+    26: { name: 'Glass', category: SO, colors: ['#a9d5e8', '#b9dff0', '#9cc9de'], hardness: 0.35, desc: 'Brittle but acid-proof.' },
+    27: { name: 'Ice', category: SO, colors: ['#bfe6ff', '#aee0ff', '#d0eeff'], hardness: 0.3, desc: 'Melts near heat, slowly freezes water.' },
+    28: { name: 'Plant', category: SO, colors: ['#3fae3f', '#36a136', '#4bbf4b', '#2f8f2f'], flammable: 0.15, burnTime: 90, burnsInto: 0, burnsIntoAlt: 5, burnsIntoAltP: 0.5, hardness: 0.1, desc: 'Grows into water. Burns fast.' },
+    // Explosives
+    23: { name: 'TNT', category: EX, colors: ['#d92b2b', '#c42323', '#e33333'], flammable: 1, explosive: 18, hardness: 0.2, desc: 'Big blast when lit or hit by another blast.' },
+    24: { name: 'C4', category: EX, colors: ['#d9c9a0', '#cfbf95', '#e2d3ab'], flammable: 0, explosive: 26, hardness: 0.95, desc: 'Fire-proof. Only another blast sets it off.' },
+    25: { name: 'Fuse', category: EX, colors: ['#b0a070', '#a89868'], flammable: 1, burnTime: 6, burnsInto: 0, hardness: 0.2, desc: 'Burns quickly along its length.' },
+    // Gases & energy
+    40: { name: 'Smoke', category: G, kind: K.GAS, colors: ['#5a5a60', '#66666c', '#4e4e54'], density: -1, life0: 180, hardness: 0, fill: 0.35, desc: 'Rises and fades.' },
+    41: { name: 'Steam', category: G, kind: K.GAS, colors: ['#c8d3dd', '#d4dde6', '#bcc8d3'], density: -2, life0: 300, hardness: 0, fill: 0.35, desc: 'Rises, condenses back into water.' },
+    42: { name: 'Methane', category: G, kind: K.GAS, colors: ['#7ea8a0', '#88b3aa', '#749e96'], density: -1, flammable: 0.9, burnTime: 2, burnsInto: 0, explosive: 3, life0: 0, hardness: 0, fill: 0.35, desc: 'Flammable gas. Flashes when lit.' },
+    50: { name: 'Fire', category: G, kind: K.FIRE, colors: ['#ffd23a', '#ff9a1e', '#ff5a10', '#d92a0a'], density: -3, life0: 26, heat: 1, hardness: 0, fill: 1, desc: 'Ignites flammable materials.' },
+    // Tools
+    60: { name: 'Eraser', category: T, kind: K.EMPTY, colors: ['#0b0d12', '#1a1d26'], density: 0, hardness: 0, paintOver: true, desc: 'Removes anything.' },
+    61: { name: 'Picker', category: T, kind: K.EMPTY, colors: ['#3a3f52', '#4a5068'], density: 0, hardness: 0, tool: 'pick', desc: 'Tap a cell to select its material.' },
+    63: { name: 'Wall', kind: K.SOLID, colors: ['#000'], hardness: 1, hidden: true },
+  };
+
+  const CATEGORIES = [P, L, SO, EX, G, T];
+
+  // ---- Normalise into a dense 64-entry array.
+  const MAT = new Array(NMAT);
+  for (let id = 0; id < NMAT; id++) {
+    const raw = RAW[id];
+    MAT[id] = Object.assign({ id }, DEFAULTS, raw || {}, raw ? { valid: true } : {});
+  }
+  // Selectable materials in display order (by category, then id).
+  const list = [];
+  for (const cat of CATEGORIES) for (let id = 0; id < NMAT; id++) {
+    const m = MAT[id];
+    if (m.valid && !m.hidden && m.category === cat) list.push(m);
+  }
+  const ids = {};
+  for (const m of MAT) if (m.valid) ids[m.name.toUpperCase()] = m.id;
+
+  // ---- Derived typed tables for the hot loop (physics reads these, never the objects).
+  const p255 = (p) => Math.round(Math.max(0, Math.min(1, p)) * 255);
+  const T_ = {
+    KIND: new Uint8Array(NMAT), DENSITY: new Int8Array(NMAT), SPREAD: new Uint8Array(NMAT),
+    SLIP: new Uint8Array(NMAT), FLAM: new Uint8Array(NMAT), HEAT: new Uint8Array(NMAT),
+    HARD: new Float32Array(NMAT), EXPL: new Uint8Array(NMAT), LIFE0: new Uint16Array(NMAT),
+    BURNTIME: new Uint16Array(NMAT), BURNINTO: new Uint8Array(NMAT), BURNALT: new Uint8Array(NMAT),
+    BURNALTP: new Uint8Array(NMAT), FILL: new Uint8Array(NMAT), PAINTOVER: new Uint8Array(NMAT),
+  };
+  for (let id = 0; id < NMAT; id++) {
+    const m = MAT[id];
+    T_.KIND[id] = m.kind; T_.DENSITY[id] = m.density; T_.SPREAD[id] = m.spread;
+    T_.SLIP[id] = p255(m.slip); T_.FLAM[id] = p255(m.flammable); T_.HEAT[id] = m.heat;
+    T_.HARD[id] = m.hardness; T_.EXPL[id] = m.explosive; T_.LIFE0[id] = m.life0;
+    T_.BURNTIME[id] = m.burnTime; T_.BURNINTO[id] = m.burnsInto; T_.BURNALT[id] = m.burnsIntoAlt;
+    T_.BURNALTP[id] = p255(m.burnsIntoAltP); T_.FILL[id] = p255(m.fill); T_.PAINTOVER[id] = m.paintOver ? 1 : 0;
+  }
+
+  // ---- Reactions: "cell a touching neighbour b". Stored both ways (roles swapped).
+  // RA[a*64+b] = what a becomes (-1 = unchanged), RB = what b becomes, RC = chance the rule fires (0-255),
+  // RAC / RBC = chance a / b actually changes given the rule fired (lets acid survive most of its bites).
+  // Physics: if chance(RC[k]) { if (RB[k] >= 0 && chance(RBC[k])) set(nb, RB[k]); if (RA[k] >= 0 && chance(RAC[k])) set(i, RA[k]); }
+  const RA = new Int16Array(NMAT * NMAT).fill(-1);
+  const RB = new Int16Array(NMAT * NMAT).fill(-1);
+  const RC = new Uint8Array(NMAT * NMAT);
+  const RAC = new Uint8Array(NMAT * NMAT).fill(255);
+  const RBC = new Uint8Array(NMAT * NMAT).fill(255);
+  function put(a, b, aInto, bInto, c, ac, bc) {
+    const k = a * NMAT + b;
+    RA[k] = aInto; RB[k] = bInto; RC[k] = p255(c); RAC[k] = p255(ac); RBC[k] = p255(bc);
+  }
+  /** R(a, b, {aInto, bInto, chance, aChance, bChance, except, oneWay}) — b may be '*' (every valid id except
+   *  those in `except`). Registered both ways unless oneWay (then only a's turn triggers it). */
+  function R(a, b, o) {
+    const aInto = o.aInto === undefined ? -1 : o.aInto;
+    const bInto = o.bInto === undefined ? -1 : o.bInto;
+    const c = o.chance === undefined ? 1 : o.chance;
+    const ac = o.aChance === undefined ? 1 : o.aChance;
+    const bc = o.bChance === undefined ? 1 : o.bChance;
+    const bs = b === '*' ? MAT.filter((m) => m.valid && !(o.except || []).includes(m.id)).map((m) => m.id) : [b];
+    for (const bb of bs) { put(a, bb, aInto, bInto, c, ac, bc); if (!o.oneWay) put(bb, a, bInto, aInto, c, bc, ac); }
+  }
+  const I = ids;
+  // wildcards first, specifics after (specifics override)
+  R(I.ACID, '*', { bInto: I.EMPTY, aInto: I.EMPTY, chance: 0.2, aChance: 0.35, oneWay: true,
+    except: [I.ACID, I.GLASS, I.STEEL, I.EMPTY, I.FIRE, I.SMOKE, I.STEAM, WALL] });
+  R(I.WATER, I.LAVA, { aInto: I.STEAM, bInto: I.STONE, chance: 1 });
+  R(I.WATER, I.FIRE, { bInto: I.STEAM, chance: 1 });
+  R(I.ACID, I.WATER, { chance: 0 });                    // acid is diluted: no reaction with water
+  R(I.ACID, I.LAVA, { aInto: I.STEAM, chance: 0.5 });   // acid boils off on lava
+  R(I.ICE, I.FIRE, { aInto: I.WATER, chance: 0.3 });
+  R(I.ICE, I.LAVA, { aInto: I.WATER, chance: 1 });
+  R(I.SNOW, I.FIRE, { aInto: I.WATER, chance: 0.5 });
+  R(I.SNOW, I.LAVA, { aInto: I.WATER, chance: 1 });
+  R(I.WATER, I.ICE, { aInto: I.ICE, chance: 0.003 });
+  R(I.STEAM, I.ICE, { aInto: I.WATER, chance: 0.2 });
+  R(I.SAND, I.LAVA, { aInto: I.GLASS, chance: 0.02 });
+  R(I.SALT, I.WATER, { aInto: I.EMPTY, chance: 0.01 });
+  R(I.PLANT, I.WATER, { bInto: I.PLANT, chance: 0.012 });
+
+  // Solids that need a per-tick update: any solid that is `a` in some reaction. Physics skips other
+  // non-burning solids entirely (no parity write, no reaction check) — static stone scenes are nearly free.
+  const SPECIAL = new Uint8Array(NMAT);
+  for (let a = 0; a < NMAT; a++) if (T_.KIND[a] === K.SOLID) {
+    for (let b = 0; b < NMAT; b++) if (RC[a * NMAT + b]) { SPECIAL[a] = 1; break; }
+  }
+  T_.SPECIAL = SPECIAL;
+
+  // Flag bits on world.flags
+  const F = { BURNING: 1, PARITY: 2, DETONATING: 8 };
+
+  return Object.assign(MAT, { K, F, NMAT, WALL, EMPTY: 0, FIRE: I.FIRE, list, ids, CATEGORIES, T: T_, RA, RB, RC, RAC, RBC });
+})();
+
+// ---- 20_world.js
+S.world = (() => {
+  'use strict';
+  const { rnd, rndInt, chance } = S.core;
+  const MAT = S.MAT;
+  const { K, F, WALL } = MAT;
+  const { KIND, LIFE0, FLAM, EXPL, BURNTIME, FILL, PAINTOVER } = MAT.T;
+  const EMPTY = 0;
+  const ISFIRE = new Uint8Array(MAT.NMAT);   // 1 for FIRE-kind ids: set() flips w.hot when it writes one
+  for (let t = 0; t < MAT.NMAT; t++) ISFIRE[t] = KIND[t] === K.FIRE ? 1 : 0;
+
+  // Grid layout: interior W x H surrounded by a 1-cell WALL border, so physics never bounds-checks.
+  // Interior cell (x, y) with 0 <= x < W, 0 <= y < H lives at idx(x, y) = (y + 1) * SW + (x + 1).
+  // The four cell arrays are allocated once at a fixed capacity and never replaced: physics and render bind
+  // them as constants, and init() only changes the dimensions. CAP covers render's 110k-cell budget plus the
+  // border for any aspect ratio (a 6875x16 grid would need 123,786 cells); a bigger init() throws.
+  const CAP = 1 << 17;
+  const type = new Uint8Array(CAP), shade = new Uint8Array(CAP), life = new Uint16Array(CAP), flags = new Uint8Array(CAP);
+  // hot: "the grid may contain FIRE or BURNING cells". Raised by set()/ignite()/restore(), lowered by the renderer
+  // when a full pass finds none, so calm scenes skip the per-cell flame checks (see render.draw).
+  const w = { W: 0, H: 0, SW: 0, SH: 0, N: 0, type, shade, life, flags, par: 0, hot: 1 };
+  let par = 0;       // mirror of w.par: the parity physics stamps on cells it creates this tick (F.PARITY >> 1)
+  let snap = null;   // single-level undo
+
+  function init(W, H) {
+    const N = (W + 2) * (H + 2);
+    if (!(W >= 1 && H >= 1 && N <= CAP)) throw new RangeError(`world.init: ${W}x${H} exceeds the ${CAP}-cell capacity`);
+    w.W = W; w.H = H; w.SW = W + 2; w.SH = H + 2; w.N = N;
+    snap = null;
+    reset();
+  }
+
+  function reset() {
+    const { N, SW, SH } = w;
+    type.fill(EMPTY, 0, N); shade.fill(0, 0, N); life.fill(0, 0, N); flags.fill(0, 0, N);
+    w.hot = 0;
+    for (let x = 0; x < SW; x++) { type[x] = WALL; type[(SH - 1) * SW + x] = WALL; }
+    for (let y = 0; y < SH; y++) { type[y * SW] = WALL; type[y * SW + SW - 1] = WALL; }
+  }
+
+  const idx = (x, y) => (y + 1) * w.SW + x + 1;
+  /** Physics sets this at the start of every tick so cells created mid-tick are neither frozen nor double-updated. */
+  function setPar(p) { par = p; w.par = p; }
+
+  /** Overwrite cell i with material `mat`: fresh random shade, life from the table (+0..50% jitter), clean flags. */
+  function set(i, mat, lifeOverride) {
+    type[i] = mat;
+    shade[i] = rnd() & 255;
+    const l0 = LIFE0[mat];
+    life[i] = lifeOverride !== undefined ? lifeOverride : l0 ? l0 + rndInt((l0 >> 1) + 1) : 0;
+    flags[i] = par << 1;
+    w.hot |= ISFIRE[mat];
+  }
+
+  /** The one ignition path (explosives get a 4-tick fuse; flammables burn for BURNTIME). Returns true if ignited. */
+  function ignite(i) {
+    const t = type[i];
+    if (flags[i] & F.BURNING) return false;
+    if (EXPL[t] > 0) { flags[i] |= F.BURNING; life[i] = 4; w.hot = 1; return true; }
+    if (BURNTIME[t] > 0) {
+      flags[i] |= F.BURNING; w.hot = 1;
+      // A cell that was extinguished mid-burn keeps its remaining life (oil on water burns out, not forever).
+      if (!(life[i] > 0 && life[i] < BURNTIME[t])) life[i] = BURNTIME[t];
+      return true;
+    }
+    return false;
+  }
+
+  /** Circle brush of radius r (interior coords). Eraser paints over anything; other materials only fill EMPTY;
+   *  FIRE additionally ignites flammable cells it is painted onto. */
+  function paint(cx, cy, r, mat) {
+    cx |= 0; cy |= 0; r |= 0;
+    const { W, H, SW } = w;
+    const fill = FILL[mat], over = PAINTOVER[mat], isFire = KIND[mat] === K.FIRE;
+    const r2 = r * r;
+    const y0 = Math.max(0, cy - r), y1 = Math.min(H - 1, cy + r);
+    for (let y = y0; y <= y1; y++) {
+      const dy = y - cy;
+      const hw = Math.sqrt(r2 - dy * dy) | 0;   // half-width of the disc on this row: no per-cell circle test
+      const x0 = Math.max(0, cx - hw), x1 = Math.min(W - 1, cx + hw);
+      let i = (y + 1) * SW + x0 + 1;
+      for (let x = x0; x <= x1; x++, i++) {
+        const t = type[i];
+        if (over) { if (t !== EMPTY) set(i, EMPTY); continue; }
+        if (fill < 255 && !chance(fill)) continue;
+        if (t === EMPTY) set(i, mat);
+        else if (isFire && FLAM[t] > 0) ignite(i);
+      }
+    }
+  }
+
+  /** Stroke from (x0,y0) to (x1,y1): paint() at points spaced so circles overlap. */
+  function line(x0, y0, x1, y1, r, mat) {
+    const dx = x1 - x0, dy = y1 - y0;
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / Math.max(1, r >> 1)));
+    for (let s = 0; s <= steps; s++) {
+      paint(Math.round(x0 + dx * s / steps), Math.round(y0 + dy * s / steps), r, mat);
+    }
+  }
+
+  function snapshot() {
+    const N = w.N;
+    if (!snap) snap = { type: new Uint8Array(N), shade: new Uint8Array(N), life: new Uint16Array(N), flags: new Uint8Array(N) };
+    snap.type.set(type.subarray(0, N)); snap.shade.set(shade.subarray(0, N));
+    snap.life.set(life.subarray(0, N)); snap.flags.set(flags.subarray(0, N));
+    snap.valid = true;
+  }
+  function canRestore() { return !!(snap && snap.valid); }
+  /** Restore the snapshot. Callers must follow with physics.reset(): the ring and the DETONATING / parity bits
+   *  in the restored flags belong to the old timeline (R28). */
+  function restore() {
+    if (!canRestore()) return false;
+    type.set(snap.type); shade.set(snap.shade); life.set(snap.life); flags.set(snap.flags);
+    snap.valid = false;
+    w.hot = 1;
+    return true;
+  }
+
+  function countNonEmpty() {
+    const { W, H, SW } = w;
+    let n = 0;
+    for (let y = 1; y <= H; y++) { const b = y * SW; for (let x = 1; x <= W; x++) if (type[b + x] !== EMPTY) n++; }
+    return n;
+  }
+
+  // ---- RLE of the interior `type` array (row-major). Bytes: [id, run varint (7 bits/byte, LSB first)]*.
+  function encode() {
+    const { W, H, SW } = w;
+    const out = [];
+    let cur = -1, run = 0;
+    const flush = () => {
+      if (run === 0) return;
+      out.push(cur);
+      let n = run;
+      while (n >= 128) { out.push((n & 127) | 128); n >>>= 7; }
+      out.push(n);
+    };
+    for (let y = 1; y <= H; y++) {
+      const b = y * SW;
+      for (let x = 1; x <= W; x++) {
+        const t = type[b + x];
+        if (t === cur) run++; else { flush(); cur = t; run = 1; }
+      }
+    }
+    flush();
+    return Uint8Array.from(out);
+  }
+
+  /** Decode bytes produced by encode() for a grid of sw x sh into this grid (bottom-left anchored overlap).
+   *  Returns false on malformed data (grid is reset first either way). Unknown ids become EMPTY. */
+  function decode(bytes, sw, sh) {
+    const { W, H } = w;
+    reset();
+    if (!(sw >= 1 && sh >= 1 && sw <= 4096 && sh <= 4096 && sw * sh <= 4e6)) return false;
+    const cells = new Uint8Array(sw * sh);
+    let p = 0, o = 0;
+    while (p < bytes.length) {
+      const id = bytes[p++];
+      let run = 0, shift = 0, b;
+      do {
+        if (p >= bytes.length) return false;
+        b = bytes[p++]; run |= (b & 127) << shift; shift += 7;
+      } while (b & 128);
+      if (o + run > cells.length) return false;
+      const m = MAT[id];
+      const t = m && m.valid && !m.hidden && (id === EMPTY || KIND[id] !== K.EMPTY) ? id : EMPTY;   // tools are not cells
+      cells.fill(t, o, o + run);
+      o += run;
+    }
+    if (o !== cells.length) return false;
+    const cw = Math.min(W, sw), ch = Math.min(H, sh);
+    for (let y = 0; y < ch; y++) {
+      const sy = sh - ch + y, dy = H - ch + y;
+      for (let x = 0; x < cw; x++) {
+        const t = cells[sy * sw + x];
+        if (t !== EMPTY) set(idx(x, dy), t);
+      }
+    }
+    return true;
+  }
+
+  return Object.assign(w, {
+    init, reset, idx, setPar, set, ignite, paint, line,
+    snapshot, restore, canRestore, countNonEmpty, encode, decode,
+  });
+})();
+
+// ---- 30_physics.js
+S.physics = (() => {
+  'use strict';
+  const { rnd, rndInt, chance } = S.core;
+  const MAT = S.MAT;
+  const world = S.world;
+  const { K, F, WALL, NMAT } = MAT;
+  const { KIND, DENSITY, SPREAD, SLIP, FLAM, HEAT, HARD, EXPL, LIFE0, BURNINTO, BURNALT, BURNALTP, SPECIAL } = MAT.T;
+  const { RA, RB, RC, RAC, RBC } = MAT;
+  const I = MAT.ids;
+  const EMPTY = 0, FIRE = MAT.FIRE, SMOKE = I.SMOKE, STEAM = I.STEAM, WATER = I.WATER;
+  const BURNING = F.BURNING, PARITY = F.PARITY, DET = F.DETONATING;
+  const set = world.set, ignite = world.ignite;
+
+  // Derived per-material tables (built once):
+  //   ACTIVE = needs the per-cell update even when not burning (everything except plain solids; R30)
+  //   HASRX  = is `a` in at least one reaction, so checkReactions() can be skipped for the rest
+  //   FLAMH  = FLAM halved for burning (not fire) cells; 255 ("always") stays 255 so fuses burn reliably
+  //   SINK   = density a falling powder/liquid must beat to move into a cell: -128 for EMPTY (always), the real
+  //            density for fluids (liquid/gas/fire), 127 for everything else (never). One compare, no branches.
+  //   FLOW   = same for a liquid's sideways moves, which only pass through EMPTY or a strictly lighter liquid
+  //   RISE   = mirror image for gases moving up: 127 for EMPTY, density for fluids, -128 otherwise
+  const ACTIVE = new Uint8Array(NMAT), HASRX = new Uint8Array(NMAT), FLAMH = new Uint8Array(NMAT);
+  const SINK = new Int8Array(NMAT), FLOW = new Int8Array(NMAT), RISE = new Int8Array(NMAT);
+  for (let t = 0; t < NMAT; t++) {
+    const k = KIND[t];
+    const fluid = k === K.LIQUID || k === K.GAS || k === K.FIRE;
+    SINK[t] = t === EMPTY ? -128 : fluid ? DENSITY[t] : 127;
+    FLOW[t] = t === EMPTY ? -128 : k === K.LIQUID ? DENSITY[t] : 127;
+    RISE[t] = t === EMPTY ? 127 : fluid ? DENSITY[t] : -128;
+    ACTIVE[t] = (k !== K.SOLID || SPECIAL[t] !== 0) && k !== K.EMPTY && t !== WALL ? 1 : 0;
+    FLAMH[t] = FLAM[t] === 255 ? 255 : FLAM[t] >> 1;
+    for (let b = 0; b < NMAT; b++) if (RC[(t << 6) | b] !== 0) { HASRX[t] = 1; break; }
+  }
+  HASRX[WATER] = 1;   // the hard-coded extinguish rule (R29) lives in checkReactions too
+  // 256 ray directions for explosions, pre-rounded to integer offsets per step: RX/RY[(dir << 5) | d], d < 32.
+  const RMAX = 31;
+  const RX = new Int8Array(256 * 32), RY = new Int8Array(256 * 32);
+  for (let a = 0; a < 256; a++) {
+    const c = Math.cos(a * Math.PI / 128), s = Math.sin(a * Math.PI / 128);
+    for (let d = 0; d <= RMAX; d++) { RX[(a << 5) | d] = Math.round(c * d); RY[(a << 5) | d] = Math.round(s * d); }
+  }
+
+  // ---- Explosion ring (R26): at most PER_TICK detonations *and* STEP_BUDGET ray steps per tick; the rest carry
+  // over to following ticks. The step budget is what bounds the worst frame: a C4 blast walks ~4k ray steps, a
+  // gunpowder grain ~130, so 64 C4 charges in one tick would otherwise cost 20x more than 64 grains. 40k steps
+  // is ~10 C4 or ~20 TNT blasts per tick (about 1 ms on a desktop core); a 250-charge chain staggers over ~2 s.
+  const CAP = 1 << 16, MASK = CAP - 1, PER_TICK = 64, STEP_BUDGET = 60000;
+  const qi = new Int32Array(CAP), qr = new Uint8Array(CAP);
+  let qh = 0, qn = 0;
+  let frame = 0, blasts = 0, steps = 0;
+
+  // The grid arrays are allocated once by world (fixed capacity, see world.init) so they can be bound here as
+  // `const`: V8 then treats them as constants inside the hot loop instead of re-loading a mutable closure slot
+  // after every call. Only the dimensions change per init and are re-read by bind().
+  const type = world.type, shade = world.shade, life = world.life, flags = world.flags;
+  const stamp = new Int32Array(type.length);   // per-blast visited mask: stamp[j] === stampId inside detonate()
+  let stampId = 0;
+  const NB = new Int32Array(4);                // cardinal neighbour offsets: up, down, left, right (set by bind)
+  let SW = 0, W = 0, H = 0;
+  let pbit = 0;                                // this tick's parity bit (F.PARITY or 0), stamped by swap()
+  function bind() {
+    if (SW === world.SW && H === world.H) return;
+    SW = world.SW; W = world.W; H = world.H;
+    NB[0] = -SW; NB[1] = SW; NB[2] = -1; NB[3] = 1;
+  }
+
+  /** Queue a blast of radius r at cell i. No-op (false) if the cell is already DETONATING or the ring is full. */
+  function queueDetonate(i, r) {
+    bind();
+    if (flags[i] & DET) return false;
+    if (qn >= CAP) return false;
+    flags[i] |= DET;
+    const p = (qh + qn) & MASK;
+    qi[p] = i; qr[p] = r; qn++;
+    return true;
+  }
+
+  function flushExplosions() {
+    let n = qn < PER_TICK ? qn : PER_TICK;   // entries queued during this flush wait for the next tick
+    steps = 0;
+    while (n-- > 0 && steps < STEP_BUDGET) {
+      const i = qi[qh], r = qr[qh];
+      qh = (qh + 1) & MASK; qn--;
+      if (!(flags[i] & DET)) continue;       // cell was replaced (dissolved, eaten by acid...) before it went off
+      detonate(i, r);
+    }
+  }
+
+  /** Instant raycast blast of radius r centred on cell ci (R26). Cells this blast has already destroyed are
+   *  stamped and treated as free passage by later rays (they are FIRE/SMOKE/EMPTY, hardness 0, either way), so
+   *  the ~20 rays that all cross the same inner cells do not re-roll and re-write them. */
+  function detonate(ci, r) {
+    bind();
+    blasts++;
+    if (r > RMAX) r = RMAX;
+    set(ci, FIRE);                            // clears DETONATING
+    stampId = (stampId + 1) | 0;
+    if (stampId === 0) { stamp.fill(0); stampId = 1; }   // wrapped after 2^32 blasts: restart the stamp space
+    const sid = stampId;
+    stamp[ci] = sid;
+    let rays = r * 6; if (rays < 32) rays = 32; else if (rays > 180) rays = 180;
+    const e0 = 0.5 + r / 36;                  // gunpowder .61, TNT 1.0, C4 1.22 (C4 cracks stone much deeper)
+    const fall = 1 / r, inner = r * 0.45;
+    let n = 0;
+    for (let a = 0; a < rays; a++) {
+      const base = (((a << 8) / rays) | 0) << 5;
+      let e = e0;
+      for (let d = 1; d <= r; d++) {
+        n++;
+        e -= fall;
+        const j = ci + RY[base | d] * SW + RX[base | d];
+        const t = type[j];
+        if (EXPL[t] !== 0) { queueDetonate(j, EXPL[t]); continue; }   // chain: never consumed in place
+        // Spent rays (gunpowder/methane start below full energy) still carry the chain through empty cells.
+        if (e <= 1e-6) { if (t === EMPTY) continue; break; }
+        if (stamp[j] === sid) continue;       // destroyed earlier in this blast
+        if (t === EMPTY || (HARD[t] < e && HARD[t] < 1)) {   // hardness 1 (steel, wall) is never destroyed
+          if (d < inner) set(j, FIRE, 4 + rndInt(12));
+          else if (chance(89)) set(j, SMOKE);
+          else if (t !== EMPTY) set(j, EMPTY);   // an EMPTY cell staying EMPTY needs no write
+          stamp[j] = sid;
+          e -= HARD[t] * 0.5;
+        } else break;                         // hard cell (steel, wall, distant stone) stops the ray
+      }
+    }
+    steps += n;
+  }
+
+  /** Swap two cells and stamp both with this tick's parity. Also drops DETONATING: the ring stores cell
+   *  indices, so a primed cell that gets displaced (a fluid sinking through primed methane) must become
+   *  re-queueable instead of carrying a bit whose ring entry now points elsewhere. */
+  function swap(i, j) {
+    const pb = pbit;
+    let t = type[i]; type[i] = type[j]; type[j] = t;
+    t = shade[i]; shade[i] = shade[j]; shade[j] = t;
+    t = life[i]; life[i] = life[j]; life[j] = t;
+    t = flags[i]; flags[i] = (flags[j] & ~(PARITY | DET)) | pb; flags[j] = (t & ~(PARITY | DET)) | pb;
+  }
+
+  /** Try to ignite the 4 cardinal + 2 random diagonal neighbours. `P` is the per-material chance table: FLAM
+   *  for fire and lava, FLAMH (halved) for burning cells. Two 32-bit randoms supply all six 8-bit rolls. */
+  function igniteAround(i, P) {
+    const r1 = rnd();
+    let j = i - SW;
+    if ((r1 & 255) < P[type[j]]) ignite(j);
+    j = i + SW;
+    if (((r1 >>> 8) & 255) < P[type[j]]) ignite(j);
+    j = i - 1;
+    if (((r1 >>> 16) & 255) < P[type[j]]) ignite(j);
+    j = i + 1;
+    if ((r1 >>> 24) < P[type[j]]) ignite(j);
+    const r2 = rnd();
+    j = i - SW + ((r2 & 1) << 1) - 1;       // bit 0 / bit 1 pick the diagonal side: +1 or -1, no branch
+    if (((r2 >>> 8) & 255) < P[type[j]]) ignite(j);
+    j = i + SW + (r2 & 2) - 1;
+    if (((r2 >>> 16) & 255) < P[type[j]]) ignite(j);
+  }
+
+  /** One random cardinal neighbour reaction (R9) plus the hard-coded water-extinguish rule (R29). */
+  function checkReactions(i, t, rv) {
+    const j = i + NB[rv & 3];
+    const tj = type[j];
+    if (t === WATER && (flags[j] & BURNING) !== 0 && chance(38)) {
+      flags[j] &= ~BURNING;
+      if (chance(20)) { set(i, STEAM); return; }
+    }
+    const k = (t << 6) | tj;
+    const c = RC[k];
+    if (c !== 0 && ((rv >>> 2) & 255) < c) {
+      if (RB[k] >= 0 && chance(RBC[k])) set(j, RB[k]);
+      if (RA[k] >= 0 && chance(RAC[k])) set(i, RA[k]);
+    }
+  }
+
+  /** Advance a BURNING cell. Returns true if the cell must skip movement this tick (queued or converted). */
+  function burn(i, t) {
+    let l = life[i];
+    if (l > 0) { l--; life[i] = l; }
+    if (l === 0) {
+      if (EXPL[t] !== 0) { queueDetonate(i, EXPL[t]); return true; }   // R27: no-op if already queued
+      set(i, chance(BURNALTP[t]) ? BURNALT[t] : BURNINTO[t]);
+      return true;
+    }
+    const up = i - SW;
+    if (type[up] === EMPTY) {
+      if (chance(64)) set(up, FIRE, 10 + rndInt(12));
+      else if (chance(10)) set(up, SMOKE);
+    }
+    igniteAround(i, FLAMH);
+    return false;
+  }
+
+  // Behaviours slice bits from the cell's 32-bit random rv: bits 0-1 neighbour, 2-9 reaction roll, 10 direction
+  // (((rv >>> 9) & 2) - 1 is +1 or -1 without a branch), 11-18 slip/move roll. Rare paths call chance().
+  function updatePowder(i, t, rv) {
+    const d = DENSITY[t];
+    let j = i + SW;
+    if (SINK[type[j]] < d) { swap(i, j); return; }
+    // Diagonal slide: the slip roll is independent of the target, so test the target first (cheaper).
+    j += ((rv >>> 9) & 2) - 1;
+    if (SINK[type[j]] < d && ((rv >>> 11) & 255) < SLIP[t]) swap(i, j);
+  }
+
+  function updateLiquid(i, t, rv) {
+    if (HEAT[t] !== 0) igniteAround(i, FLAM);   // lava
+    const d = DENSITY[t];
+    let j = i + SW;
+    if (SINK[type[j]] < d) { swap(i, j); return; }
+    const dir = ((rv >>> 9) & 2) - 1;
+    j += dir;
+    if (FLOW[type[j]] < d) { swap(i, j); return; }
+    // Horizontal spread: walk up to SPREAD cells through EMPTY / strictly lighter liquid, move to the farthest.
+    const n = SPREAD[t];
+    let best = 0;
+    j = i;
+    for (let s = 0; s < n; s++) {
+      j += dir;
+      if (FLOW[type[j]] < d) best = j; else break;
+    }
+    if (best !== 0) swap(i, best);
+  }
+
+  function updateGas(i, t, rv) {
+    if (LIFE0[t] !== 0) {
+      let l = life[i];
+      if (l === 0 || --l === 0) {
+        set(i, t === STEAM && chance(77) ? WATER : EMPTY);
+        return;
+      }
+      life[i] = l;
+    }
+    const up = i - SW;
+    const tj = type[up];
+    if (tj === WALL) {                        // top row (R4)
+      if (t === SMOKE) { set(i, EMPTY); return; }
+      if (t === STEAM) { set(i, chance(26) ? WATER : EMPTY); return; }
+    }
+    if (((rv >>> 11) & 255) >= 153) return;   // 60% chance to move
+    if (RISE[tj] > DENSITY[t]) { swap(i, up); return; }
+    const dir = ((rv >>> 9) & 2) - 1;
+    let j = up + dir;
+    if (type[j] === EMPTY) { swap(i, j); return; }
+    j = i + dir;
+    if (type[j] === EMPTY) swap(i, j);
+  }
+
+  function updateFire(i, rv) {
+    let l = life[i];
+    if (l === 0 || --l === 0) { set(i, chance(51) ? SMOKE : EMPTY); return; }
+    life[i] = l;
+    igniteAround(i, FLAM);
+    if (((rv >>> 11) & 255) >= 179) return;   // 70% chance to rise
+    const up = i - SW;
+    if (type[up] === EMPTY) { swap(i, up); return; }
+    const j = up + ((rv >>> 9) & 2) - 1;
+    if (type[j] === EMPTY) swap(i, j);
+  }
+
+  const POWDER = K.POWDER, LIQUID = K.LIQUID, GAS = K.GAS, FIREK = K.FIRE;
+  function tick() {
+    bind();
+    frame++;
+    const par = frame & 1;
+    world.setPar(par);
+    const pb = par << 1;
+    pbit = pb;
+    for (let y = H; y >= 1; y--) {            // storage rows; interior is 1..H, scanned bottom-up
+      const row = y * SW;
+      const ltr = (frame + y) & 1;            // alternate direction per row and frame: no left/right bias
+      const step = ltr ? 1 : -1;
+      const end = ltr ? row + W + 1 : row;
+      for (let i = ltr ? row + 1 : row + W; i !== end; i += step) {
+        const t = type[i];
+        let fl = flags[i];
+        // R30: EMPTY and non-burning plain solids are free (no parity write, no reaction check).
+        if (ACTIVE[t] === 0 && (fl & BURNING) === 0) continue;
+        if ((fl & PARITY) === pb) continue;   // already moved into / created in this cell this tick
+        fl = (fl & ~PARITY) | pb;
+        flags[i] = fl;
+        if ((fl & DET) !== 0) continue;       // primed explosive: frozen until flushExplosions() sets it off
+        const rv = rnd();                     // one 32-bit random per cell (bit layout above)
+        if (HASRX[t] !== 0) {
+          checkReactions(i, t, rv);
+          if (type[i] !== t) continue;        // reaction replaced this cell; the new cell carries the parity stamp
+        }
+        if ((fl & BURNING) !== 0 && burn(i, t)) continue;
+        const kind = KIND[t];
+        if (kind === POWDER) updatePowder(i, t, rv);
+        else if (kind === LIQUID) updateLiquid(i, t, rv);
+        else if (kind === GAS) updateGas(i, t, rv);
+        else if (kind === FIREK) updateFire(i, rv);
+        // SOLID specials (ice, plant): reactions only
+      }
+    }
+    flushExplosions();
+  }
+
+  /** Drain the blast ring and restart the frame counter (R28). Also clears DETONATING and parity bits so cells
+   *  restored by undo / load are all processed on the very next tick. */
+  function reset() {
+    qh = 0; qn = 0; frame = 0; blasts = 0; steps = 0;
+    bind();
+    for (let i = 0, n = world.N; i < n; i++) flags[i] &= ~(DET | PARITY);
+    world.setPar(0);
+  }
+
+  function stats() { return { frame, blasts, queued: qn, steps }; }
+
+  return { tick, detonate, queueDetonate, reset, stats };
+})();
+
+// ---- 40_render.js
+S.render = (() => {
+  'use strict';
+  const MAT = S.MAT;
+  const { KIND } = MAT.T;
+  const K_FIRE = MAT.K.FIRE;
+  const F_BURNING = MAT.F.BURNING;
+  const NMAT = MAT.NMAT;
+  const BG_HEX = '#0b0d12';
+  const CELL_BUDGET = 110000;
+  const CELL_MIN = 3, CELL_MAX = 8;
+
+  // ---- Endianness. ImageData bytes are R,G,B,A in memory; a Uint32 view reads them as 0xAABBGGRR on
+  // little-endian machines and 0xRRGGBBAA on big-endian ones. Detected once, packed accordingly.
+  const LE = new Uint32Array(new Uint8Array([1, 2, 3, 4]).buffer)[0] === 0x04030201;
+  function pack(r, g, b) {
+    r = r < 0 ? 0 : r > 255 ? 255 : r | 0;
+    g = g < 0 ? 0 : g > 255 ? 255 : g | 0;
+    b = b < 0 ? 0 : b > 255 ? 255 : b | 0;
+    return (LE ? ((255 << 24) | (b << 16) | (g << 8) | r) : ((r << 24) | (g << 16) | (b << 8) | 255)) >>> 0;
+  }
+  function packHex(hex, mul) {
+    const [r, g, b] = S.core.hexToRgb(hex);
+    return pack(r * mul, g * mul, b * mul);
+  }
+
+  // ---- Palettes (PLAN R23). PAL[(t<<3)|(shade&7)]: 8 variants per material with ±6% brightness jitter so
+  // even one-colour materials look grainy. FIREPAL[(min(7,life>>2)<<2)|(rnd&3)]: dark red -> yellow-white.
+  const PAL = new Uint32Array(NMAT * 8);
+  const FIREPAL = new Uint32Array(8 * 4);
+  const BG = packHex(BG_HEX, 1);
+  const JITTER = [1.0, 1.04, 0.94, 1.02, 1.06, 0.97, 0.99, 1.05];
+  const FIRE_RAMP = ['#5a0a02', '#8e1604', '#bd2606', '#dd4208', '#f2680e', '#ff921e', '#ffc23a', '#fff2a8'];
+  const FIRE_JITTER = [1.0, 0.92, 1.06, 0.97];
+  function buildPalettes() {
+    for (let t = 0; t < NMAT; t++) {
+      const m = MAT[t];
+      const cols = (m && m.colors && m.colors.length) ? m.colors : [BG_HEX];
+      for (let s = 0; s < 8; s++) {
+        PAL[(t << 3) | s] = (t === 0) ? BG : packHex(cols[s % cols.length], JITTER[s]);
+      }
+    }
+    for (let l = 0; l < 8; l++) for (let v = 0; v < 4; v++) {
+      FIREPAL[(l << 2) | v] = packHex(FIRE_RAMP[l], FIRE_JITTER[v]);
+    }
+  }
+
+  // ---- State
+  let host = null, canvas = null, overlay = null;
+  let ctx = null, octx = null;
+  let img = null, pix = null;          // ImageData + Uint32 view (allocated once per grid size)
+  let W = 0, H = 0;
+  let dpr = 1, cellDev = 1;            // device px per cell (integer when possible, else fractional)
+  let ovScale = 1;                     // overlay device px per cell
+  let rect = { left: 0, top: 0, width: 1, height: 1, right: 1, bottom: 1 };
+  let frame = 0;
+  let ro = null;   // ResizeObserver, created once (init may be called again by refit)
+  let fireSeed = 0x2545f491 | 0;       // private xorshift32 (int32) so rendering never perturbs the sim's PRNG
+  const cursorRect = { on: false, x: 0, y: 0, w: 0, h: 0 };   // box of the last drawn cursor (overlay device px)
+
+  function hostSize(el) {
+    let cw = el && el.clientWidth || 0, ch = el && el.clientHeight || 0;
+    if (cw <= 0 || ch <= 0) {
+      if (el && el.getBoundingClientRect) { const r = el.getBoundingClientRect(); cw = r.width; ch = r.height; }
+    }
+    if (cw <= 0 || ch <= 0) { cw = window.innerWidth || 640; ch = window.innerHeight || 480; }
+    return { cw, ch };
+  }
+
+  /** Pure: choose an integer CSS cell size (3..8 px) so the grid fits the cell budget. */
+  function fit(hostEl) {
+    const { cw, ch } = hostSize(hostEl);
+    let cellCss = CELL_MIN, w = 0, h = 0;
+    for (;;) {
+      w = Math.floor(cw / cellCss); h = Math.floor(ch / cellCss);
+      if (w * h <= CELL_BUDGET || cellCss >= CELL_MAX) break;
+      cellCss++;
+    }
+    if (w * h > CELL_BUDGET) {              // enormous host even at max cell size: scale both dims down
+      const k = Math.sqrt(CELL_BUDGET / (w * h));
+      w = Math.floor(w * k); h = Math.floor(h * k);
+    }
+    return { W: Math.max(16, w), H: Math.max(16, h), cellCss };
+  }
+
+  function init(hostEl, canvasEl, overlayEl) {
+    host = hostEl; canvas = canvasEl; overlay = overlayEl;
+    W = S.world.W; H = S.world.H;
+    canvas.width = W; canvas.height = H;
+    ctx = canvas.getContext('2d', { alpha: false });
+    octx = overlay ? overlay.getContext('2d') : null;
+    buildPalettes();
+    img = ctx.createImageData(W, H);
+    pix = new Uint32Array(img.data.buffer);
+    for (const el of [canvas, overlay]) if (el) {
+      el.style.position = 'absolute';
+      el.style.imageRendering = 'pixelated';
+      el.style.display = 'block';
+    }
+    if (overlay) overlay.style.pointerEvents = 'none';
+    resize();
+    // Safety net: the host box also changes when the toolbar/drawer toggles, not only on window resize.
+    // Main still owns window resize -> resize() -> bus.emit('resize'); this observer never emits.
+    if (typeof ResizeObserver === 'function' && host && !ro) {
+      try { ro = new ResizeObserver(() => resize()); ro.observe(host); } catch (e) { /* ignore */ }
+    }
+    frame = 0;
+  }
+
+  /** Re-letterbox the canvas inside the host (PLAN R15/R32): integer device px per cell when possible. */
+  function resize() {
+    if (!canvas || !host) return;
+    dpr = window.devicePixelRatio || 1;
+    const { cw, ch } = hostSize(host);
+    if (cw <= 0 || ch <= 0) return;
+    const devW = cw * dpr, devH = ch * dpr;
+    let cssW, cssH;
+    cellDev = Math.floor(Math.min(devW / W, devH / H));
+    if (cellDev >= 1) {
+      cssW = W * cellDev / dpr; cssH = H * cellDev / dpr;
+    } else {                                    // grid larger than host: fractional scale, keep aspect
+      const s = Math.min(cw / W, ch / H);
+      cssW = W * s; cssH = H * s; cellDev = s * dpr;
+    }
+    const left = (cw - cssW) / 2, top = (ch - cssH) / 2;
+    for (const el of [canvas, overlay]) if (el) {
+      el.style.left = left + 'px'; el.style.top = top + 'px';
+      el.style.width = cssW + 'px'; el.style.height = cssH + 'px';
+    }
+    if (overlay) {
+      const ow = Math.max(1, Math.round(W * cellDev)), oh = Math.max(1, Math.round(H * cellDev));
+      if (overlay.width !== ow || overlay.height !== oh) { overlay.width = ow; overlay.height = oh; cursorRect.on = false; }
+      ovScale = ow / W;
+    }
+    rect = canvas.getBoundingClientRect();
+  }
+
+  /** Full-frame write of the interior cells into the ImageData, then blit. Allocation-free.
+   *  Two loops: the plain one only touches type/shade (PAL row 0 is the background, so EMPTY needs no branch);
+   *  the flame one also reads life/flags for fire and burning cells and runs while world.hot says there may be
+   *  any. It counts them and clears world.hot when it finds none, so calm scenes drop back to the plain loop. */
+  function draw() {
+    if (!ctx) return;
+    const w = S.world;
+    const { SW, type, shade, life, flags } = w;
+    if (w.W !== W || w.H !== H) {           // grid re-inited under us: reallocate to match
+      W = w.W; H = w.H; canvas.width = W; canvas.height = H;
+      img = ctx.createImageData(W, H); pix = new Uint32Array(img.data.buffer); resize();
+    }
+    frame++;
+    const px = pix, fr = frame;
+    let o = 0;
+    if (w.hot) {
+      let r = fireSeed, hot = 0;
+      for (let y = 0; y < H; y++) {
+        let i = (y + 1) * SW + 1;
+        for (let x = 0; x < W; x++, i++, o++) {
+          const t = type[i], sh = shade[i];
+          if (KIND[t] === K_FIRE) {
+            r ^= r << 13; r ^= r >>> 17; r ^= r << 5;
+            let l = life[i] >> 2; if (l > 7) l = 7;
+            px[o] = FIREPAL[(l << 2) | (r & 3)];
+            hot++;
+          } else if ((flags[i] & F_BURNING) !== 0) {
+            hot++;
+            px[o] = ((fr + sh) & 1) ? FIREPAL[((((fr >> 1) + sh) & 7) << 2) | (sh & 3)] : PAL[(t << 3) | (sh & 7)];
+          } else {
+            px[o] = PAL[(t << 3) | (sh & 7)];
+          }
+        }
+      }
+      fireSeed = r;
+      if (hot === 0) w.hot = 0;
+    } else {
+      for (let y = 0; y < H; y++) {
+        let i = (y + 1) * SW + 1;
+        for (let x = 0; x < W; x++, i++, o++) px[o] = PAL[(type[i] << 3) | (shade[i] & 7)];
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
+  /** Brush cursor on the overlay: white 1.5 device-px ring with a dark halo. setCursor(null) hides it. */
+  function setCursor(gx, gy, rad) {
+    if (!octx) return;
+    const cr = cursorRect;
+    if (cr.on) {
+      octx.clearRect(cr.x, cr.y, cr.w, cr.h);
+      cr.on = false;
+    }
+    if (gx === null || gx === undefined) return;
+    const s = ovScale;
+    const cx = (gx + 0.5) * s, cy = (gy + 0.5) * s;
+    const rr = (rad + 0.5) * s;
+    const pad = rr + 4;
+    cr.on = true; cr.x = Math.floor(cx - pad); cr.y = Math.floor(cy - pad); cr.w = cr.h = Math.ceil(pad * 2) + 2;
+    octx.lineWidth = 3.5;
+    octx.strokeStyle = 'rgba(0,0,0,0.55)';
+    octx.beginPath(); octx.arc(cx, cy, rr, 0, Math.PI * 2); octx.stroke();
+    octx.lineWidth = 1.5;
+    octx.strokeStyle = 'rgba(255,255,255,0.95)';
+    octx.beginPath(); octx.arc(cx, cy, rr, 0, Math.PI * 2); octx.stroke();
+  }
+
+  /** Client coords -> clamped interior grid coords; `inside` tells whether the point was over the canvas. */
+  function toGrid(clientX, clientY) {
+    const rw = rect.width || 1, rh = rect.height || 1;
+    let x = Math.floor((clientX - rect.left) / rw * W);
+    let y = Math.floor((clientY - rect.top) / rh * H);
+    const inside = clientX >= rect.left && clientX < rect.left + rw && clientY >= rect.top && clientY < rect.top + rh;
+    x = x < 0 ? 0 : x >= W ? W - 1 : x;
+    y = y < 0 ? 0 : y >= H ? H - 1 : y;
+    return { x, y, inside };
+  }
+
+  /** Pixelated upscale of the current frame for PNG export. */
+  function exportCanvas(scale) {
+    scale = Math.max(1, Math.floor(scale || 3));
+    const out = document.createElement('canvas');
+    out.width = W * scale; out.height = H * scale;
+    const c = out.getContext('2d');
+    c.imageSmoothingEnabled = false;
+    c.fillStyle = BG_HEX; c.fillRect(0, 0, out.width, out.height);
+    if (canvas) c.drawImage(canvas, 0, 0, out.width, out.height);
+    return out;
+  }
+
+  function stats() { return { cellDev, dpr, W, H, frame }; }
+
+  return { fit, init, resize, draw, setCursor, toGrid, exportCanvas, stats };
+})();
+
+// ---- 50_input.js
+S.input = (() => {
+  'use strict';
+  const MAT = S.MAT;
+  const { K } = MAT;
+  const { KIND } = MAT.T;
+  const bus = S.core.bus;
+  const ERASER = MAT.ids.ERASER;
+  const BRUSH_MIN = 1, BRUSH_MAX = 40;
+
+  // Single source of truth for the current material and brush (PLAN R12): only the setters below emit.
+  const state = { material: MAT.ids.SAND, brush: 4 };
+  const pointers = new Map();   // pointerId -> { x, y, mat, type }
+  let host = null;
+
+  function setMaterial(id) {
+    id |= 0;
+    const m = MAT[id];
+    if (!m || !m.valid || m.hidden) return false;
+    if (state.material === id) return true;
+    state.material = id;
+    bus.emit('material', id);
+    return true;
+  }
+  function setBrush(r) {
+    r = Math.round(+r);
+    if (!(r >= BRUSH_MIN)) r = BRUSH_MIN;
+    if (r > BRUSH_MAX) r = BRUSH_MAX;
+    if (state.brush === r) return r;
+    state.brush = r;
+    bus.emit('brush', r);
+    return r;
+  }
+  /** slider 0..100 -> radius 1..40 with an exponential feel, and its inverse. */
+  function brushFromSlider(v) {
+    v = Math.max(0, Math.min(100, +v || 0)) / 100;
+    return Math.round(1 + v * v * (BRUSH_MAX - 1));
+  }
+  function sliderFromBrush(r) {
+    r = Math.max(BRUSH_MIN, Math.min(BRUSH_MAX, +r || BRUSH_MIN));
+    return Math.round(Math.sqrt((r - 1) / (BRUSH_MAX - 1)) * 100);
+  }
+
+  const pours = (mat) => { const k = KIND[mat]; return k === K.POWDER || k === K.LIQUID || k === K.GAS || k === K.FIRE; };
+  const toGrid = (e) => S.render ? S.render.toGrid(e.clientX, e.clientY) : { x: 0, y: 0, inside: false };
+  const cursor = (x, y) => { if (S.render && S.render.setCursor) S.render.setCursor(x, y, state.brush); };
+  const hideCursor = () => { if (S.render && S.render.setCursor) S.render.setCursor(null); };
+  const hovers = (e) => e.pointerType !== 'touch';
+
+  /** Eyedropper: select the material under the pointer if it is a real, selectable one. */
+  function pick(x, y) {
+    const w = S.world;
+    const t = w.type[w.idx(x, y)];
+    const m = MAT[t];
+    if (m && m.valid && !m.hidden && !m.tool) setMaterial(t);
+  }
+
+  function onDown(e) {
+    if (document.activeElement && document.activeElement !== document.body && document.activeElement.blur) document.activeElement.blur();
+    if (e.button === 1) { e.preventDefault(); return; }         // middle button: no-op
+    e.preventDefault();
+    try { host.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    const g = toGrid(e);
+    const cur = MAT[state.material];
+    if (e.button === 2) {
+      startStroke(e, g, ERASER);
+    } else if (e.altKey || (cur && cur.tool === 'pick')) {
+      pick(g.x, g.y);
+    } else if (cur && cur.tool) {
+      // unknown tool: nothing to paint
+    } else {
+      startStroke(e, g, state.material);
+    }
+    if (hovers(e)) cursor(g.x, g.y); else hideCursor();
+  }
+  function startStroke(e, g, mat) {
+    if (pointers.size === 0) { S.world.snapshot(); bus.emit('undo-available'); }
+    pointers.set(e.pointerId, { x: g.x, y: g.y, mat, type: e.pointerType });
+    S.world.paint(g.x, g.y, state.brush, mat);
+  }
+
+  function onMove(e) {
+    const p = pointers.get(e.pointerId);
+    if (!p) {
+      if (hovers(e) && !e.buttons) { const g = toGrid(e); if (g.inside) cursor(g.x, g.y); else hideCursor(); }
+      return;
+    }
+    const evs = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : null;
+    const list = (evs && evs.length) ? evs : [e];
+    let g = null;
+    for (let k = 0; k < list.length; k++) {
+      g = toGrid(list[k]);
+      if (g.x !== p.x || g.y !== p.y) {
+        S.world.line(p.x, p.y, g.x, g.y, state.brush, p.mat);
+        p.x = g.x; p.y = g.y;
+      }
+    }
+    if (hovers(e) && g) cursor(g.x, g.y);
+  }
+
+  function onUp(e) {
+    pointers.delete(e.pointerId);
+    if (!hovers(e)) { hideCursor(); return; }
+    const g = toGrid(e);
+    if (g.inside && e.type !== 'pointercancel') cursor(g.x, g.y); else hideCursor();
+  }
+  function onLeave(e) {
+    if (!pointers.has(e.pointerId)) hideCursor();
+  }
+
+  function onWheel(e) {
+    e.preventDefault();
+    const b = state.brush;
+    if (e.deltaY < 0) setBrush(b + (b < 10 ? 1 : 2));
+    else if (e.deltaY > 0) setBrush(b - (b <= 10 ? 1 : 2));
+    // keep the hover ring in sync with the new radius
+    if (hovers(e)) { const g = toGrid(e); if (g.inside) cursor(g.x, g.y); }
+  }
+
+  function typingTarget(el) {
+    if (!el || !el.tagName) return false;
+    const tag = el.tagName;
+    return tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || el.isContentEditable === true;
+  }
+  function onKey(e) {
+    if (typingTarget(e.target)) return;
+    if (S.ui && S.ui.modal && e.key !== 'Escape') return;   // a dialog is open: only Escape reaches the game
+    // A focused toolbar button keeps its native Space/Enter activation; every other shortcut still works.
+    if (e.target && e.target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
+    const main = S.main;
+    const key = e.key;
+    if (e.ctrlKey || e.metaKey) {
+      if ((key === 'z' || key === 'Z') && !e.shiftKey) { e.preventDefault(); if (main && main.undo) main.undo(); }
+      return;
+    }
+    if (e.altKey) return;
+    switch (key) {
+      case '[': setBrush(state.brush - 1); break;
+      case ']': setBrush(state.brush + 1); break;
+      case ' ': e.preventDefault(); if (main && main.setPaused) main.setPaused(!main.paused); break;
+      case 'c': case 'C': if (main && main.clear) main.clear(); break;
+      case 'h': case 'H': bus.emit('uihidden-toggle'); break;
+      case 'e': case 'E': setMaterial(ERASER); break;
+      case 'Escape': bus.emit('escape'); break;
+      default:
+        if (key >= '1' && key <= '9' && key.length === 1) {
+          const m = MAT.list[key.charCodeAt(0) - 49];
+          if (m) setMaterial(m.id);
+        }
+    }
+  }
+
+  function init(hostEl) {
+    host = hostEl;
+    host.style.touchAction = 'none';
+    const noop = (e) => e.preventDefault();
+    host.addEventListener('touchmove', noop, { passive: false });     // iOS ignores user-scalable=no (R36)
+    host.addEventListener('gesturestart', noop, { passive: false });
+    host.addEventListener('contextmenu', noop);
+    host.addEventListener('pointerdown', onDown);
+    host.addEventListener('pointermove', onMove);
+    host.addEventListener('pointerup', onUp);
+    host.addEventListener('pointercancel', onUp);
+    host.addEventListener('lostpointercapture', onUp);
+    host.addEventListener('pointerleave', onLeave);
+    host.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('blur', () => { pointers.clear(); hideCursor(); });
+  }
+
+  /** Called by main once per physics tick (and once per frame while paused): held pointers keep pouring. */
+  function tick() {
+    if (pointers.size === 0) return;
+    const w = S.world, r = state.brush;
+    for (const p of pointers.values()) if (pours(p.mat)) w.paint(p.x, p.y, r, p.mat);
+  }
+
+  return { init, tick, state, setMaterial, setBrush, brushFromSlider, sliderFromBrush };
+})();
+
+// ---- 60_ui.js
+S.ui = (() => {
+  'use strict';
+  const { bus, clamp } = S.core;
+  const MAT = S.MAT;
+  const $ = (id) => document.getElementById(id);
+  const desktop = window.matchMedia('(min-width: 900px)');
+  const el = {};
+  const st = { cat: 'Powders', open: false, hidden: false };
+  let toastTimer = 0, statsTimer = 0;
+
+  const swatch = (m) => (m.colors.length > 1 ? `linear-gradient(135deg, ${m.colors.join(',')})` : m.colors[0]);
+  const relayout = () => bus.emit('layout');   // main: render.resize() + bus 'resize' (never a refit toast)
+  const prefs = (p) => S.storage.saveSettings(p);
+
+  // ---- palette generated from the material table (no per-material markup)
+  function buildPalette() {
+    const cats = MAT.CATEGORIES.filter((c) => MAT.list.some((m) => m.category === c));
+    let tabs = '', opts = '', chips = '', help = '';
+    for (const c of cats) {
+      tabs += `<button role="tab" data-cat="${c}">${c}</button>`;
+      opts += `<option value="${c}">${c}</option>`;
+      chips += `<h3 data-cat="${c}">${c}</h3>`;
+      for (const m of MAT.list) {
+        if (m.category !== c) continue;
+        chips += `<button class="chip" role="option" data-id="${m.id}" data-cat="${c}" aria-selected="false" title="${m.desc}">` +
+          `<span class="sw" style="background:${swatch(m)}"></span><span class="nm">${m.name}</span></button>`;
+        help += `<dt><span class="sw" style="background:${swatch(m)}"></span>${m.name}</dt><dd>${m.desc}</dd>`;
+      }
+    }
+    el.tabs.innerHTML = tabs;
+    el.catsel.innerHTML = opts;
+    el.chips.innerHTML = chips;
+    $('matdesc').innerHTML = help;
+    if (!cats.includes(st.cat)) st.cat = cats[0];
+  }
+
+  /** Show only the active category's chips, except in the mobile expanded (grouped) view. */
+  function applyCat() {
+    const grouped = !desktop.matches && st.open;
+    for (const n of el.chips.children) n.hidden = !grouped && n.dataset.cat !== st.cat;
+    for (const b of el.tabs.children) b.setAttribute('aria-selected', String(b.dataset.cat === st.cat));
+    el.catsel.value = st.cat;
+  }
+  function setCat(c, save) {
+    if (c === st.cat) return;
+    st.cat = c;
+    applyCat();
+    if (save) prefs({ category: c });
+  }
+  function setOpen(b) {
+    if (b === st.open) return;
+    st.open = b;
+    el.drawer.classList.toggle('open', b);
+    el.dtoggle.setAttribute('aria-expanded', String(b));
+    el.dtoggle.setAttribute('aria-label', b ? 'Collapse palette' : 'Expand palette');
+    applyCat();
+    relayout();
+  }
+  function setHidden(b) {
+    b = !!b;
+    if (b === st.hidden) return;
+    st.hidden = b;
+    el.app.classList.toggle('uihidden', b);
+    el.uibtn.hidden = !b;
+    closeMenu();
+    prefs({ hidden: b });
+    relayout();
+  }
+
+  function onMaterial(id) {
+    const m = MAT[id];
+    if (!m || !m.valid) return;
+    for (const n of el.chips.children) if (n.dataset.id) n.setAttribute('aria-selected', String(+n.dataset.id === id));
+    el.pill.querySelector('.sw').style.background = swatch(m);
+    el.pill.querySelector('.nm').textContent = m.name;
+    el.pill.title = `${m.name}: ${m.desc}`;
+    if (m.category && MAT.CATEGORIES.includes(m.category)) setCat(m.category, true);
+  }
+  function onBrush(r) {
+    el.slider.value = S.input.sliderFromBrush(r);
+    el.bval.value = r;
+  }
+  function nudgeBrush(dir) {
+    const r = S.input.state.brush;
+    const step = r < 8 ? 1 : r < 20 ? 2 : 4;
+    S.input.setBrush(clamp(r + dir * step, 1, 40));
+  }
+  function updateUndo() { el.undo.disabled = !S.world.canRestore(); }
+
+  // ---- overflow menu
+  function openMenu() {
+    el.menu.hidden = false;
+    el.menubtn.setAttribute('aria-expanded', 'true');
+    updateStats();
+    statsTimer = setInterval(updateStats, 1000);
+  }
+  function closeMenu() {
+    if (el.menu.hidden) return;
+    el.menu.hidden = true;
+    el.menubtn.setAttribute('aria-expanded', 'false');
+    clearInterval(statsTimer);
+  }
+  function updateStats() {
+    const w = S.world;
+    const fps = S.main.fps > 0 ? Math.round(S.main.fps) : '–';
+    el.stats.textContent = `${fps} fps · ${w.countNonEmpty()} cells · ${w.W}×${w.H}`;
+  }
+  function refreshMenu() {
+    el.menu.querySelector('[data-act=autosave]').setAttribute('aria-checked', String(!!S.main.autosave));
+    for (const b of el.menu.querySelectorAll('[data-act=speed]')) b.setAttribute('aria-pressed', String(+b.dataset.v === S.main.speed));
+  }
+  function menuAction(act, v) {
+    const stg = S.storage;
+    switch (act) {
+      case 'save': toast(stg.saveWorld() ? 'Saved' : 'Couldn’t save (storage unavailable)'); break;
+      case 'load':
+        if (!stg.hasWorld()) { toast('Nothing saved yet'); break; }
+        S.world.snapshot(); bus.emit('undo-available');
+        toast(stg.loadWorld() ? 'Loaded' : 'Saved world was unreadable and has been removed');
+        break;
+      case 'fresh': S.main.clear(); stg.deleteWorld(); toast('Started fresh'); break;
+      case 'autosave': S.main.setAutosave(!S.main.autosave); refreshMenu(); return;   // keep menu open
+      case 'speed': S.main.setSpeed(+v); refreshMenu(); return;
+      case 'refit': S.main.refit(); break;
+      case 'png': if (!stg.exportPNG()) toast('Export failed'); break;
+      case 'help': el.help.hidden = false; S.ui.modal = true; $('helpclose').focus(); break;
+    }
+    closeMenu();
+  }
+
+  // ---- toast (bottom-centre, just above the drawer)
+  function toast(msg, opts) {
+    clearTimeout(toastTimer);
+    el.toastmsg.textContent = msg;
+    const act = opts && opts.action;
+    el.toastact.hidden = !act;
+    if (act) {
+      el.toastact.textContent = act;
+      el.toastact.onclick = () => { hideToast(); if (opts.onAction) opts.onAction(); };
+    }
+    el.toast.style.bottom = `${Math.max(12, window.innerHeight - el.host.getBoundingClientRect().bottom + 12)}px`;
+    el.toast.hidden = false;
+    toastTimer = setTimeout(hideToast, act ? 6000 : 1800);
+  }
+  function hideToast() { clearTimeout(toastTimer); el.toast.hidden = true; }
+
+  function onEscape() {
+    if (!el.help.hidden) closeHelp();
+    else if (!el.menu.hidden) closeMenu();
+    else if (st.open && !desktop.matches) setOpen(false);
+  }
+
+  function closeHelp() {
+    if (el.help.hidden) return;
+    el.help.hidden = true;
+    S.ui.modal = false;
+    el.menubtn.focus();          // return focus to where the dialog was opened from
+  }
+
+  function init() {
+    for (const id of ['app', 'topbar', 'host', 'drawer', 'tabs', 'catsel', 'chips', 'dtoggle', 'pill', 'slider', 'bval',
+      'undo', 'menu', 'menubtn', 'stats', 'toast', 'toastmsg', 'toastact', 'help', 'uibtn']) el[id] = $(id);
+    const s = S.storage.loadSettings();
+    st.cat = s.category;
+    buildPalette();
+    applyCat();
+    refreshMenu();
+
+    // palette: one delegated listener
+    el.chips.addEventListener('click', (e) => {
+      const chip = e.target.closest('.chip');
+      if (chip) S.input.setMaterial(+chip.dataset.id);
+    });
+    el.tabs.addEventListener('click', (e) => { const b = e.target.closest('[data-cat]'); if (b) setCat(b.dataset.cat, true); });
+    el.catsel.addEventListener('change', () => setCat(el.catsel.value, true));
+    el.dtoggle.addEventListener('click', () => setOpen(!st.open));
+
+    // top bar
+    $('hideui').addEventListener('click', () => setHidden(true));
+    el.uibtn.addEventListener('click', () => setHidden(false));
+    el.pill.addEventListener('click', () => {
+      if (desktop.matches) { const c = el.chips.querySelector('[aria-selected="true"]'); if (c) c.scrollIntoView({ block: 'nearest' }); }
+      else setOpen(!st.open);
+    });
+    el.slider.addEventListener('input', () => {
+      const r = S.input.brushFromSlider(+el.slider.value);
+      if (r === S.input.state.brush) return;
+      S.input.setBrush(r);
+    });
+    $('bminus').addEventListener('click', () => nudgeBrush(-1));
+    $('bplus').addEventListener('click', () => nudgeBrush(1));
+    $('pause').addEventListener('click', () => S.main.setPaused(!S.main.paused));
+    el.undo.addEventListener('click', () => S.main.undo());
+    $('clear').addEventListener('click', () => S.main.clear());
+    el.menubtn.addEventListener('click', () => (el.menu.hidden ? openMenu() : closeMenu()));
+    el.menu.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) menuAction(b.dataset.act, b.dataset.v); });
+    document.addEventListener('pointerdown', (e) => {
+      if (!el.menu.hidden && !el.menu.contains(e.target) && !el.menubtn.contains(e.target)) closeMenu();
+    });
+    $('helpclose').addEventListener('click', closeHelp);
+    el.help.addEventListener('click', (e) => { if (e.target === el.help) closeHelp(); });
+    desktop.addEventListener('change', () => { applyCat(); relayout(); });
+
+    // bus
+    bus.on('material', onMaterial);
+    bus.on('brush', onBrush);
+    bus.on('pause', (b) => {
+      el.app.classList.toggle('paused', b);
+      $('pause').setAttribute('aria-label', b ? 'Resume (Space)' : 'Pause (Space)');
+    });
+    bus.on('speed', refreshMenu);
+    bus.on('uihidden-toggle', () => setHidden(!st.hidden));
+    bus.on('undo-available', () => { el.undo.disabled = false; });
+    bus.on('undo', updateUndo);
+    bus.on('resize', updateUndo);
+    bus.on('toast', toast);
+    bus.on('escape', onEscape);
+
+    onMaterial(S.input.state.material);
+    onBrush(S.input.state.brush);
+    updateUndo();
+  }
+
+  return { init, toast, setHidden, modal: false };
+})();
+
+// ---- 70_storage.js
+S.storage = (() => {
+  'use strict';
+  // localStorage persistence. Keys are prefixed because github.io shares one origin across a user's pages.
+  const WORLD_KEY = 'claude-sand.world.v1';
+  const SETTINGS_KEY = 'claude-sand.settings.v1';
+  const DEFAULTS = { material: 1, brush: 4, hidden: false, drawer: false, category: 'Powders', speed: 1, autosave: true };
+  const CHUNK = 8192;
+
+  // Every localStorage touch goes through these: private mode / quota / disabled storage all throw.
+  function getItem(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function setItem(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+  function removeItem(k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } }
+
+  /** Uint8Array -> base64, built in 8 KB chunks (R14) so String.fromCharCode never blows the arg limit. */
+  function toBase64(bytes) {
+    let s = '';
+    for (let p = 0; p < bytes.length; p += CHUNK) s += String.fromCharCode.apply(null, bytes.subarray(p, p + CHUNK));
+    return btoa(s);
+  }
+  function fromBase64(str) {
+    const s = atob(str);
+    const out = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+    return out;
+  }
+
+  /** Persist the current grid as `v1:W:H:<base64 RLE>`. Returns false if storage is unavailable. */
+  function saveWorld() {
+    const w = S.world;
+    let str;
+    try { str = `v1:${w.W}:${w.H}:` + toBase64(w.encode()); } catch (e) { return false; }
+    return setItem(WORLD_KEY, str);
+  }
+
+  /** Restore the saved grid into the current world (bottom-left anchored overlap). Any failure drops the key. */
+  function loadWorld() {
+    const str = getItem(WORLD_KEY);
+    if (!str) return false;
+    let ok = false;
+    try {
+      const m = /^v1:(\d{1,5}):(\d{1,5}):([A-Za-z0-9+/=]*)$/.exec(str);
+      if (m) {
+        const sw = +m[1], sh = +m[2];
+        if (sw >= 1 && sh >= 1 && sw <= 4096 && sh <= 4096 && sw * sh <= 4e6) {
+          ok = S.world.decode(fromBase64(m[3]), sw, sh);
+        }
+      }
+    } catch (e) { ok = false; }
+    if (!ok) { removeItem(WORLD_KEY); S.world.reset(); }
+    if (S.physics && S.physics.reset) S.physics.reset();   // R28: pending blasts belong to the old grid
+    return ok;
+  }
+  function hasWorld() { return !!getItem(WORLD_KEY); }
+  function deleteWorld() { removeItem(WORLD_KEY); }
+
+  // ---- settings: a flat JSON object; saveSettings(patch) merges so each module only touches its own keys.
+  let cache = null;
+  function loadSettings() {
+    if (cache) return Object.assign({}, cache);
+    let obj = {};
+    try { obj = JSON.parse(getItem(SETTINGS_KEY) || '{}') || {}; } catch (e) { obj = {}; }
+    if (typeof obj !== 'object' || Array.isArray(obj)) obj = {};
+    cache = Object.assign({}, DEFAULTS);
+    for (const k in DEFAULTS) if (k in obj && typeof obj[k] === typeof DEFAULTS[k]) cache[k] = obj[k];
+    return Object.assign({}, cache);
+  }
+  function saveSettings(patch) {
+    loadSettings();
+    for (const k in patch) if (k in DEFAULTS && typeof patch[k] === typeof DEFAULTS[k]) cache[k] = patch[k];
+    return setItem(SETTINGS_KEY, JSON.stringify(cache));
+  }
+
+  /** 3x pixelated upscale -> PNG blob -> <a download>. Best effort only (R37). */
+  function exportPNG() {
+    try {
+      const cv = S.render.exportCanvas(3);
+      if (!cv) return false;
+      cv.toBlob((blob) => {
+        if (!blob) { S.core.bus.emit('toast', 'Export failed'); return; }
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = 'sandbox.png';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+      }, 'image/png');
+      return true;
+    } catch (e) { return false; }   // canvas too large for the browser, or export blocked
+  }
+
+  return { saveWorld, loadWorld, hasWorld, deleteWorld, saveSettings, loadSettings, exportPNG };
+})();
+
+// ---- 90_main.js
+S.main = (() => {
+  'use strict';
+  const { bus } = S.core;
+  const TICK = 1000 / 60;
+  const AUTOSAVE_MS = 30000;
+  const selftest = /[?&]selftest\b/.test(location.search);
+
+  // Public state is read through getters so S.main.paused / speed / fps / autosave are always current (R12).
+  const m = { paused: false, speed: 1, fps: 0, autosave: true };
+  let host, canvas, overlay;
+  let acc = 0, last = 0, frames = 0, fpsAt = 0;
+  let dirty = false, lastSave = 0;   // dirty: unsaved user action. touched: the user (or a load) changed this session's world
+  let touched = false;
+  let refitTimer = 0;
+
+  function setPaused(b) {
+    b = !!b;
+    if (b === m.paused) return;
+    m.paused = b;
+    bus.emit('pause', b);
+  }
+  function setSpeed(n) {
+    n = n === 0.5 || n === 2 ? n : 1;
+    if (n === m.speed) return;
+    m.speed = n;
+    S.storage.saveSettings({ speed: n });
+    bus.emit('speed', n);
+  }
+  function setAutosave(b) {
+    m.autosave = !!b;
+    S.storage.saveSettings({ autosave: m.autosave });
+  }
+
+  function clear() {
+    S.world.snapshot();
+    bus.emit('undo-available');
+    S.world.reset();
+    S.physics.reset();
+    dirty = true;
+    S.ui.toast('Cleared');
+  }
+  function undo() {
+    if (!S.world.restore()) return false;
+    S.physics.reset();
+    dirty = true;
+    bus.emit('undo');
+    S.ui.toast('Undone');
+    return true;
+  }
+  /** Re-derive grid dimensions from the host box, keeping the overlapping (bottom-left anchored) content. */
+  function refit() {
+    const w = S.world;
+    const bytes = w.encode(), ow = w.W, oh = w.H;
+    const { W, H } = S.render.fit(host);
+    if (W === ow && H === oh) { S.ui.toast('Grid already fits'); return; }
+    w.init(W, H);
+    w.decode(bytes, ow, oh);
+    S.physics.reset();
+    S.render.init(host, canvas, overlay);
+    dirty = true;
+    bus.emit('resize');
+    S.ui.toast(`Grid refit to ${W}×${H}`);
+  }
+  function tickOnce() { S.input.tick(); S.physics.tick(); }
+
+  // ---- fixed-timestep loop (R18): 60 ticks/s, accumulator clamped to 100 ms, at most 2*speed ticks per frame,
+  // draw() exactly once per frame.
+  // Graceful degradation: a device that cannot finish its ticks + draw inside a frame would otherwise hit the
+  // 2-tick cap every frame (rAF slows down, dt grows, the backlog always allows 2 ticks), halving its frame
+  // rate. So the work per frame is timed: after SLOW_FRAMES consecutive frames of more than SLOW_MS the cap
+  // drops to 1 tick per frame (the sim runs below real time but stays smooth); it goes back to 2 after
+  // FAST_FRAMES consecutive frames under FAST_MS.
+  const SLOW_MS = 14, SLOW_FRAMES = 5, FAST_MS = 7, FAST_FRAMES = 60;
+  let slow = false, slowRun = 0, fastRun = 0;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const t0 = performance.now();
+    let dt = now - last;
+    last = now;
+    if (dt > 100) dt = 100;
+    if (m.paused) {
+      acc = 0;
+      S.input.tick();   // a held finger keeps pouring while paused
+    } else {
+      acc += dt * m.speed;
+      const cap = slow ? Math.max(1, m.speed) : 2 * m.speed;
+      let n = 0;
+      while (acc >= TICK && n < cap) { acc -= TICK; tickOnce(); n++; }
+      if (n === cap) acc = Math.min(acc, TICK);   // drop backlog instead of spiralling
+    }
+    S.render.draw();
+    const work = performance.now() - t0;
+    if (work > SLOW_MS) { fastRun = 0; if (++slowRun >= SLOW_FRAMES) slow = true; }
+    else if (work < FAST_MS) { slowRun = 0; if (++fastRun >= FAST_FRAMES) slow = false; }
+    else { slowRun = 0; fastRun = 0; }
+    frames++;
+    if (now - fpsAt >= 1000) {
+      m.fps = frames * 1000 / (now - fpsAt);
+      frames = 0; fpsAt = now;
+      if (m.autosave && dirty && now - lastSave >= AUTOSAVE_MS) autosave(now);
+    }
+  }
+  function autosave(now) {
+    lastSave = now || performance.now();
+    if (S.storage.saveWorld()) dirty = false;
+  }
+
+  /** Window resize / rotation: re-letterbox now; offer a refit (debounced) only when the host box's aspect no
+   *  longer matches the grid's by > 30% (R32). Drawer/UI toggles go through 'layout' and never get here. */
+  function onResize() {
+    S.render.resize();
+    bus.emit('resize');
+    clearTimeout(refitTimer);
+    refitTimer = setTimeout(() => {
+      const w = S.world, r = host.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) return;
+      const a = (r.width / r.height) / (w.W / w.H);
+      if (a > 1.3 || a < 1 / 1.3) S.ui.toast('Screen shape changed', { action: 'Refit grid', onAction: refit });
+    }, 300);
+  }
+
+  // ---- scenes
+  /** First-run demo (R22): a stone bowl on the floor, a sand stream above it, water in it, a wood block beside it. */
+  function demoScene() {
+    const w = S.world, I = S.MAT.ids;
+    const W = w.W, H = w.H;
+    const u = Math.max(4, Math.round(Math.min(W, H) / 16));   // scene unit
+    const cx = Math.round(W * 0.5), floor = H - 1;
+    const bw = Math.round(u * 2.5), bh = u * 2, r = Math.max(1, Math.round(u / 4));
+    w.line(cx - bw, floor - bh, cx - bw, floor, r, I.STONE);               // bowl: left wall
+    w.line(cx + bw, floor - bh, cx + bw, floor, r, I.STONE);               // right wall
+    w.line(cx - bw, floor - r, cx + bw, floor - r, r, I.STONE);           // bottom
+    for (let k = 0; k < 2; k++) w.paint(cx, floor - r * 2 - u * (k + 1), u, I.WATER);   // water in the bowl
+    for (let k = 0; k < 4; k++) w.paint(cx, Math.round(H * 0.06) + u * k, Math.round(u * 0.7), I.SAND);   // sand stream
+    w.line(cx - bw * 2 - u, floor - u, cx - bw * 2 + u, floor - u, u, I.WOOD);   // wood block
+    w.paint(cx, floor - r * 2 - u * 3, Math.round(u * 0.8), I.OIL);       // oil on top of the water
+  }
+  /** Self-test (R20/R34): deterministic scripted scene, 300 synchronous ticks, results in #selftest + console. */
+  function runSelftest() {
+    const w = S.world, I = S.MAT.ids, W = w.W, H = w.H;
+    const errors = [];
+    const q = (x) => Math.round(W * x), p = (y) => Math.round(H * y);
+    let ticksMs = 0;
+    try {
+      w.paint(q(0.2), p(0.2), 8, I.SAND);
+      w.paint(q(0.4), p(0.2), 8, I.WATER);
+      w.paint(q(0.5), p(0.2), 8, I.OIL);
+      w.line(q(0.7), p(0.75), q(0.8), p(0.75), 4, I.WOOD);
+      w.paint(q(0.75), p(0.75) - 6, 2, I.FIRE);     // sits on the wood
+      w.paint(q(0.3), p(0.8), 4, I.TNT);
+      w.paint(q(0.3), p(0.8) - 6, 2, I.FIRE);       // touches the TNT
+      const t0 = performance.now();
+      for (let i = 0; i < 300; i++) S.physics.tick();
+      ticksMs = Math.round((performance.now() - t0) * 100) / 100;
+    } catch (e) { errors.push(String(e && e.stack || e)); }
+    let blasts = 0;
+    try { blasts = S.physics.stats().blasts; } catch (e) { errors.push('stats: ' + e); }
+    const json = JSON.stringify({ errors, ticksMs, nonEmpty: w.countNonEmpty(), W, H, blasts });
+    document.getElementById('selftest').textContent = json;
+    console.log('SELFTEST ' + json);
+  }
+
+  function boot() {
+    S.core.srand(selftest ? 12345 : Date.now());
+    host = document.getElementById('host');
+    canvas = document.getElementById('c');
+    overlay = document.getElementById('cursor');
+    // Build the toolbar/palette first so fit() measures the host with both bars present and the drawer
+    // collapsed — the smallest host the canvas normally has to fit in.
+    S.ui.init();
+    const { W, H } = S.render.fit(host);
+    S.world.init(W, H);
+    S.render.init(host, canvas, overlay);
+    S.input.init(host);
+
+    bus.on('layout', () => { S.render.resize(); bus.emit('resize'); });
+    const s = S.storage.loadSettings();
+    if (S.MAT[s.material] && S.MAT[s.material].valid && !S.MAT[s.material].hidden) S.input.setMaterial(s.material);
+    S.input.setBrush(s.brush);
+    setSpeed(s.speed);
+    m.autosave = s.autosave;
+    S.ui.setHidden(s.hidden);
+    bus.on('material', (id) => S.storage.saveSettings({ material: id }));
+    bus.on('brush', (r) => S.storage.saveSettings({ brush: r }));
+    bus.on('undo-available', () => { dirty = true; touched = true; });
+
+    if (selftest) {
+      runSelftest();
+    } else if (S.storage.loadWorld()) {
+      touched = true;
+      S.ui.toast('Restored last session', { action: 'Start fresh', onAction: () => { clear(); S.storage.deleteWorld(); } });
+    } else {
+      demoScene();
+    }
+
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    // R13: save when the page goes to the background or is torn down (mobile tabs rarely fire unload).
+    // The sim keeps evolving after the last stroke, so on hide/leave save whenever the user touched the world.
+    document.addEventListener('visibilitychange', () => { if (document.hidden && m.autosave && touched) autosave(); });
+    window.addEventListener('pagehide', () => { if (m.autosave && touched) autosave(); });
+
+    // Layout may have changed since fit() (drawer state restored) — re-letterbox before the first frame.
+    S.render.resize();
+    bus.emit('resize');
+    last = fpsAt = performance.now();
+    requestAnimationFrame(frame);
+  }
+
+  // Always defer: S.main must exist before boot() runs (ui.init reads it).
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else setTimeout(boot, 0);
+
+  return {
+    get paused() { return m.paused; },
+    get speed() { return m.speed; },
+    get fps() { return m.fps; },
+    get autosave() { return m.autosave; },
+    setPaused, setSpeed, setAutosave, clear, undo, refit, tickOnce,
+  };
+})();
+
+
+})();
+</script>
+</body>
+</html>
